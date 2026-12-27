@@ -40,6 +40,7 @@
 
 #include "CommonDef.h"
 #include "TComPic.h"
+#include "TComRectangle.h"
 
 //! \ingroup TLibCommon
 //! \{
@@ -61,6 +62,10 @@ private:
   LFCUParam m_stLFCUParam;                   ///< status structure
 
   Bool      m_bLFCrossTileBoundary;
+  Int m_tracePOC;
+  TComRectangle m_traceRect;
+  Bool traceEdge(const TComDataCU *ctu, UInt part, DeblockEdgeDir dir, UInt block, Int &x, Int &y) const;
+
 
 protected:
   /// CU-level deblocking function
@@ -127,6 +132,7 @@ public:
 
   /// set configuration
   Void setCfg( Bool bLFCrossTileBoundary );
+  Void setEdgeTrace(Int poc, const TComRectangle &rect) { m_tracePOC = poc; m_traceRect = rect; }
 
   /// picture-level deblocking filter
   Void loopFilterPic( TComPic* pcPic );

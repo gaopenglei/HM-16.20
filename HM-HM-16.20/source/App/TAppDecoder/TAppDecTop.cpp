@@ -340,6 +340,23 @@ Void TAppDecTop::xInitDecLib()
   }
 }
 
+static Void traceDpbPicture(const char *stage, TComPic *pic, Int last)
+{
+  fprintf(stderr, "HMLOOP dpb stage=%s poc=%d pending=%d ref=%d recon=%d last=%d\n",
+          stage, pic->getPOC(), Int(pic->getOutputMark()), Int(pic->getSlice(0)->isReferenced()),
+          Int(pic->getReconMark()), last);
+}
+
+static Void traceOutputWindow(TComPic *pic, const Window &conf, const Window &disp)
+{
+  const TComSPS *sps = pic->getSlice(0)->getSPS();
+  fprintf(stderr, "HMLOOP output poc=%d w=%u h=%u left=%d right=%d top=%d bottom=%d depth=%d format=%d\n",
+          pic->getPOC(), sps->getPicWidthInLumaSamples(), sps->getPicHeightInLumaSamples(),
+          conf.getWindowLeftOffset() + disp.getWindowLeftOffset(), conf.getWindowRightOffset() + disp.getWindowRightOffset(),
+          conf.getWindowTopOffset() + disp.getWindowTopOffset(), conf.getWindowBottomOffset() + disp.getWindowBottomOffset(),
+          sps->getBitDepth(CHANNEL_TYPE_LUMA), Int(sps->getChromaFormatIdc()));
+}
+
 /** \param pcListPic list of pictures to be written to file
     \param tId       temporal sub-layer ID
  */
@@ -463,12 +480,21 @@ Void TAppDecTop::xWriteOutput( TComList<TComPic*>* pcListPic, UInt tId )
   }
   else if (!pcPic->isField()) //Frame Decoding
   {
+    if (!m_traceRegion.empty())
+    {
+      fprintf(stderr, "HMLOOP pass mode=normal pending=%d fullness=%d reorder=%u capacity=%u\n",
+              numPicsNotYetDisplayed, dpbFullness, numReorderPicsHighestTid, maxDecPicBufferingHighestTid);
+    }
     iterPic = pcListPic->begin();
 
     while (iterPic != pcListPic->end())
     {
       pcPic = *(iterPic);
 
+      if (!m_traceRegion.empty())
+      {
+        traceDpbPicture("test", pcPic, m_iPOCLastDisplay);
+      }
       if(pcPic->getOutputMark() && pcPic->getPOC() > m_iPOCLastDisplay &&
         (numPicsNotYetDisplayed >  numReorderPicsHighestTid || dpbFullness > maxDecPicBufferingHighestTid))
       {
@@ -484,6 +510,10 @@ Void TAppDecTop::xWriteOutput( TComList<TComPic*>* pcListPic, UInt tId )
           const Window &conf    = pcPic->getConformanceWindow();
           const Window  defDisp = m_respectDefDispWindow ? pcPic->getDefDisplayWindow() : Window();
 
+          if (!m_traceRegion.empty())
+          {
+            traceOutputWindow(pcPic, conf, defDisp);
+          }
           const Bool written = m_cTVideoIOYuvReconFile.write( pcPic->getPicYuvRec(),
                                                               m_outputColourSpaceConvert,
                                                               conf.getWindowLeftOffset() + defDisp.getWindowLeftOffset(),
@@ -514,6 +544,10 @@ Void TAppDecTop::xWriteOutput( TComList<TComPic*>* pcListPic, UInt tId )
           pcPic->getPicYuvRec()->setBorderExtension( false );
         }
         pcPic->setOutputMark(false);
+        if (!m_traceRegion.empty())
+        {
+          traceDpbPicture("cleared", pcPic, m_iPOCLastDisplay);
+        }
       }
 
       iterPic++;
@@ -602,6 +636,10 @@ Void TAppDecTop::xFlushOutput( TComList<TComPic*>* pcListPic )
     while (iterPic != pcListPic->end())
     {
       pcPic = *(iterPic);
+      if (!m_traceRegion.empty())
+      {
+        traceDpbPicture("flush", pcPic, m_iPOCLastDisplay);
+      }
 
       if ( pcPic->getOutputMark() )
       {
@@ -611,6 +649,10 @@ Void TAppDecTop::xFlushOutput( TComList<TComPic*>* pcListPic )
           const Window &conf    = pcPic->getConformanceWindow();
           const Window  defDisp = m_respectDefDispWindow ? pcPic->getDefDisplayWindow() : Window();
 
+          if (!m_traceRegion.empty())
+          {
+            traceOutputWindow(pcPic, conf, defDisp);
+          }
           const Bool written = m_cTVideoIOYuvReconFile.write( pcPic->getPicYuvRec(),
                                                               m_outputColourSpaceConvert,
                                                               conf.getWindowLeftOffset() + defDisp.getWindowLeftOffset(),
@@ -641,6 +683,10 @@ Void TAppDecTop::xFlushOutput( TComList<TComPic*>* pcListPic )
           pcPic->getPicYuvRec()->setBorderExtension( false );
         }
         pcPic->setOutputMark(false);
+        if (!m_traceRegion.empty())
+        {
+          traceDpbPicture("cleared", pcPic, m_iPOCLastDisplay);
+        }
       }
       if(pcPic != NULL)
       {

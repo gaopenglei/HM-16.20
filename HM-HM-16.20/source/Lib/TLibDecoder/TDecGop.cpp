@@ -160,6 +160,37 @@ static Void traceWindow(const TDecTraceRegion &r, TComPic *pic, const char *stag
   }
 }
 
+// Save syntax before in-place merge / inverse scaling and the effective offsets afterwards.
+static Void traceSaoParams(const TDecTraceRegion &r, TComPic *pic, const char *stage)
+{
+  if (!r.enabled() || r.comp != COMPONENT_Y || r.poc != pic->getPOC())
+  {
+    return;
+  }
+  for (UInt addr = 0; addr < pic->getNumberOfCtusInFrame(); ++addr)
+  {
+    TComDataCU *ctu = pic->getCtu(addr);
+    const TComSlice *slice = ctu->getSlice();
+    if (!r.intersects(ctu->getCUPelX(), ctu->getCUPelY(), slice->getSPS()->getMaxCUWidth(), slice->getSPS()->getMaxCUHeight()))
+    {
+      continue;
+    }
+    const SAOOffset &p = pic->getPicSym()->getSAOBlkParam()[addr][COMPONENT_Y];
+    fprintf(stderr, "HMLOOP sao stage=%s ctu=%u enabled=%d mode=%d type=%d start=%d scale=%u",
+            stage, addr, Int(slice->getSaoEnabledFlag(CHANNEL_TYPE_LUMA)), Int(p.modeIdc), p.typeIdc, p.typeAuxInfo,
+            slice->getPPS()->getPpsRangeExtension().getLog2SaoOffsetScale(CHANNEL_TYPE_LUMA));
+    if (p.modeIdc == SAO_MODE_NEW && p.typeIdc == SAO_TYPE_BO)
+    {
+      fprintf(stderr, " offsets=");
+      for (Int k = 0; k < NUM_SAO_BO_CLASSES; ++k)
+      {
+        fprintf(stderr, "%s%d", k ? "," : "", p.offset[k]);
+      }
+    }
+    fputc('\n', stderr);
+  }
+}
+
 Void TDecGop::filterPicture(TComPic* pcPic)
 {
   TComSlice*  pcSlice = pcPic->getSlice(pcPic->getCurrSliceIdx());
@@ -170,13 +201,21 @@ Void TDecGop::filterPicture(TComPic* pcPic)
   // deblocking filter
   Bool bLFCrossTileBoundary = pcSlice->getPPS()->getLoopFilterAcrossTilesEnabledFlag();
   m_pcLoopFilter->setCfg(bLFCrossTileBoundary);
+  const TDecTraceRegion &region = m_pcSbacDecoder->traceRegion();
+  if (region.enabled() && region.poc == pcPic->getPOC() && region.comp == COMPONENT_Y)
+  {
+    fprintf(stderr, "HMLOOP picture poc=%d deblock=%d sao=%d\n", region.poc,
+            Int(!pcSlice->getDeblockingFilterDisable()), Int(pcSlice->getSPS()->getUseSAO()));
+  }
   traceWindow(m_pcSbacDecoder->traceRegion(), pcPic, "S09");
   m_pcLoopFilter->loopFilterPic( pcPic );
   traceWindow(m_pcSbacDecoder->traceRegion(), pcPic, "S10");
 
   if( pcSlice->getSPS()->getUseSAO() )
   {
+    traceSaoParams(region, pcPic, "syntax");
     m_pcSAO->reconstructBlkSAOParams(pcPic, pcPic->getPicSym()->getSAOBlkParam());
+    traceSaoParams(region, pcPic, "effective");
     m_pcSAO->SAOProcess(pcPic);
     m_pcSAO->PCMLFDisableProcess(pcPic);
   }

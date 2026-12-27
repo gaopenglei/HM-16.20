@@ -530,6 +530,23 @@ Void TDecCu::xReconInter( TComDataCU* pcCU, UInt uiDepth )
   if  ( pcCU->getQtRootCbf( 0) )
   {
     m_ppcYuvReco[uiDepth]->addClip( m_ppcYuvReco[uiDepth], m_ppcYuvResi[uiDepth], 0, pcCU->getWidth( 0 ), pcCU->getSlice()->getSPS()->getBitDepths() );
+    const TDecTraceRegion &r = m_traceRegion;
+    if (r.enabled() && r.comp == COMPONENT_Y && r.poc == pcCU->getSlice()->getPOC() &&
+        r.intersects(pcCU->getCUPelX(), pcCU->getCUPelY(), pcCU->getWidth(0), pcCU->getHeight(0)))
+    {
+      const TComYuv *reco = m_ppcYuvReco[uiDepth];
+      const UInt stride = reco->getStride(COMPONENT_Y);
+      for (UInt y = 0; y < pcCU->getHeight(0); ++y)
+      {
+        fprintf(stderr, "HMLOOP addClip x=%u y=%u stride=%u samples=", pcCU->getCUPelX(), pcCU->getCUPelY()+y, stride);
+        const Pel *row = reco->getAddr(COMPONENT_Y) + y*stride;
+        for (UInt x = 0; x < pcCU->getWidth(0); ++x)
+        {
+          fprintf(stderr, "%s%d", x ? "," : "", Int(row[x]));
+        }
+        fputc('\n', stderr);
+      }
+    }
   }
   else
   {

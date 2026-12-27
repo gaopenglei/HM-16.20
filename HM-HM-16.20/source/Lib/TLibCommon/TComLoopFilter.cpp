@@ -73,6 +73,7 @@ const UChar TComLoopFilter::sm_betaTable[MAX_QP + 1] =
 TComLoopFilter::TComLoopFilter()
 : m_uiNumPartitions(0)
 , m_bLFCrossTileBoundary(true)
+, m_tracePOC(-1)
 {
   for( Int edgeDir = 0; edgeDir < NUM_EDGE_DIR; edgeDir++ )
   {
@@ -413,6 +414,36 @@ Void TComLoopFilter::xSetLoopfilterParam( TComDataCU* pcCU, UInt uiAbsZorderIdx 
   }
 }
 
+// For horizontal edges the four external input rows may already have been
+// filtered across a vertical edge. Include those rows in the vertical trace.
+Bool TComLoopFilter::traceEdge(const TComDataCU *ctu, UInt part, DeblockEdgeDir dir, UInt block, Int &x, Int &y) const
+{
+  if (m_tracePOC < 0 || ctu->getSlice()->getPOC() != m_tracePOC)
+  {
+    return false;
+  }
+  const UInt raster = g_auiZscanToRaster[part];
+  x = ctu->getCUPelX() + g_auiRasterToPelX[raster] + (dir == EDGE_HOR ? 4*block : 0);
+  y = ctu->getCUPelY() + g_auiRasterToPelY[raster] + (dir == EDGE_VER ? 4*block : 0);
+  const Int left = m_traceRect.x0, top = m_traceRect.y0;
+  const Int right = left + m_traceRect.width, bottom = top + m_traceRect.height;
+  return dir == EDGE_VER ? x+3 > left && x-3 < right && y+4 > top-4 && y < bottom+4
+                         : y+3 > top  && y-3 < bottom && x+4 > left && x < right;
+}
+
+static Void traceLumaLines(const char *stage, const Pel *src, Int step, Int offset)
+{
+  for (Int i = 0; i < 4; ++i)
+  {
+    fprintf(stderr, "HMLOOP line stage=%s i=%d samples=", stage, i);
+    for (Int k = -4; k < 4; ++k)
+    {
+      fprintf(stderr, "%s%d", k == -4 ? "" : ",", Int(src[i*step + k*offset]));
+    }
+    fputc('\n', stderr);
+  }
+}
+
 Void TComLoopFilter::xGetBoundaryStrengthSingle ( TComDataCU* pCtu, DeblockEdgeDir edgeDir, UInt uiAbsPartIdx4x4BlockWithinCtu )
 {
   TComSlice * const pcSlice = pCtu->getSlice();
@@ -550,6 +581,18 @@ Void TComLoopFilter::xGetBoundaryStrengthSingle ( TComDataCU* pCtu, DeblockEdgeD
     }   // enf of "if( one of BCBP == 0 )"
   }   // enf of "if( not Intra )"
 
+  if (m_tracePOC >= 0)
+  {
+    Int x, y;
+    if (traceEdge(pCtu, uiPartQ, edgeDir, 0, x, y))
+    {
+      fprintf(stderr, "HMLOOP strength dir=%c x=%d y=%d intraP=%d intraQ=%d mark=%d cbfP=%d cbfQ=%d bs=%u\n",
+              edgeDir == EDGE_VER ? 'V' : 'H', x, y, Int(pcCUP->isIntra(uiPartP)), Int(pcCUQ->isIntra(uiPartQ)),
+              Int(m_aapucBS[edgeDir][uiPartQ]), Int(pcCUP->getCbf(uiPartP, COMPONENT_Y, pcCUP->getTransformIdx(uiPartP))),
+              Int(pcCUQ->getCbf(uiPartQ, COMPONENT_Y, pcCUQ->getTransformIdx(uiPartQ))), uiBs);
+    }
+  }
+
   m_aapucBS[edgeDir][uiAbsPartIdx4x4BlockWithinCtu] = uiBs;
 }
 
@@ -654,6 +697,17 @@ Void TComLoopFilter::xEdgeFilterLuma( TComDataCU* const pcCU, const UInt uiAbsZo
           bPartQNoFilter = bPartQNoFilter || (pcCUQ->isLosslessCoded(uiPartQIdx) );
         }
 
+        Int x, y;
+        const Bool trace = m_tracePOC >= 0 && traceEdge(pcCU, uiBsAbsIdx, edgeDir, iBlkIdx, x, y);
+        if (trace)
+        {
+          fprintf(stderr, "HMLOOP edge dir=%c x=%d y=%d bs=%u qpP=%d qpQ=%d betaDiv2=%d tcDiv2=%d beta=%d tc=%d"
+                          " dp0=%d dq0=%d dp3=%d dq3=%d noP=%d noQ=%d depth=%d\n",
+                  edgeDir == EDGE_VER ? 'V' : 'H', x, y, uiBs, iQP_P, iQP_Q, betaOffsetDiv2, tcOffsetDiv2,
+                  iBeta, iTc, dp0, dq0, dp3, dq3, Int(bPartPNoFilter), Int(bPartQNoFilter), bitDepthLuma);
+          traceLumaLines("before", piTmpSrc+iSrcStep*(iIdx*uiPelsInPart+iBlkIdx*4), iSrcStep, iOffset);
+        }
+
         if (d < iBeta)
         {
           Bool bFilterP = (dp < iSideThreshold);
@@ -662,10 +716,18 @@ Void TComLoopFilter::xEdgeFilterLuma( TComDataCU* const pcCU, const UInt uiAbsZo
           Bool sw =  xUseStrongFiltering( iOffset, 2*d0, iBeta, iTc, piTmpSrc+iSrcStep*(iIdx*uiPelsInPart+iBlkIdx*4+0))
           && xUseStrongFiltering( iOffset, 2*d3, iBeta, iTc, piTmpSrc+iSrcStep*(iIdx*uiPelsInPart+iBlkIdx*4+3));
 
+          if (trace)
+          {
+            fprintf(stderr, "HMLOOP filter strong=%d secondP=%d secondQ=%d\n", Int(sw), Int(bFilterP), Int(bFilterQ));
+          }
           for ( Int i = 0; i < DEBLOCK_SMALLEST_BLOCK/2; i++)
           {
             xPelFilterLuma( piTmpSrc+iSrcStep*(iIdx*uiPelsInPart+iBlkIdx*4+i), iOffset, iTc, sw, bPartPNoFilter, bPartQNoFilter, iThrCut, bFilterP, bFilterQ, bitDepthLuma);
           }
+        }
+        if (trace)
+        {
+          traceLumaLines("after", piTmpSrc+iSrcStep*(iIdx*uiPelsInPart+iBlkIdx*4), iSrcStep, iOffset);
         }
       }
     }
