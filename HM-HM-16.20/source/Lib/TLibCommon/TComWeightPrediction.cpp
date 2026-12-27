@@ -69,8 +69,35 @@ static inline Pel noWeightOffsetUnidir( Pel P0, Int round, Int shift, Int clipBD
 // Class definition
 // ====================================================================================================================
 
-TComWeightPrediction::TComWeightPrediction()
+TComWeightPrediction::TComWeightPrediction() : m_tracePOC(-1), m_traceRect()
 {
+}
+
+Bool TComWeightPrediction::traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, UInt h) const
+{
+  if (!predictionTraceEnabled() || cu->getSlice()->getPOC() != m_tracePOC ||
+      !cu->getSlice()->isInterP() || !cu->getSlice()->getPPS()->getUseWP())
+  {
+    return false;
+  }
+  const UInt raster = g_auiZscanToRaster[addr];
+  const UInt x = cu->getCUPelX() + g_auiRasterToPelX[raster];
+  const UInt y = cu->getCUPelY() + g_auiRasterToPelY[raster];
+  return x < m_traceRect.x0 + m_traceRect.width && y < m_traceRect.y0 + m_traceRect.height &&
+         m_traceRect.x0 < x + w && m_traceRect.y0 < y + h;
+}
+
+Void TComWeightPrediction::traceSamples(const char *stage, const Pel *src, Int stride, UInt w, UInt h)
+{
+  for (UInt y = 0; y < h; y++)
+  {
+    fprintf(stderr, "HMPRED row stage=%s row=%u stride=%d samples=", stage, y, stride);
+    for (UInt x = 0; x < w; x++)
+    {
+      fprintf(stderr, "%s%d", x ? "," : "", Int(src[y * stride + x]));
+    }
+    fprintf(stderr, "\n");
+  }
 }
 
 
@@ -386,5 +413,18 @@ Void TComWeightPrediction::xWeightedPredictionUni(       TComDataCU *const pcCU,
   {
     getWpScaling(pcCU, -1, iRefIdx, pwpTmp, pwp);
   }
+  const Bool trace = traceLumaPU(pcCU, uiPartAddr, iWidth, iHeight);
+  if (trace)
+  {
+    const Int depth = pcCU->getSlice()->getSPS()->getBitDepth(CHANNEL_TYPE_LUMA);
+    fprintf(stderr, "HMPRED weight list=%d idx=%d w=%d denom=%d offset=%d depth=%d bias=%d precision=%d\n",
+            Int(eRefPicList), iRefIdx, pwp[COMPONENT_Y].w, pwp[COMPONENT_Y].shift,
+            pwp[COMPONENT_Y].offset, depth, IF_INTERNAL_OFFS, IF_INTERNAL_PREC);
+    traceSamples("S06", pcYuvSrc->getAddr(COMPONENT_Y, uiPartAddr), pcYuvSrc->getStride(COMPONENT_Y), iWidth, iHeight);
+  }
   addWeightUni( pcYuvSrc, pcCU->getSlice()->getSPS()->getBitDepths(), uiPartAddr, iWidth, iHeight, pwp, pcYuvPred );
+  if (trace)
+  {
+    traceSamples("S08", pcYuvPred->getAddr(COMPONENT_Y, uiPartAddr), pcYuvPred->getStride(COMPONENT_Y), iWidth, iHeight);
+  }
 }

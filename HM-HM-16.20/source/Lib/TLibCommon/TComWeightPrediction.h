@@ -39,6 +39,7 @@
 #define __TCOMWEIGHTPREDICTION__
 
 #include "CommonDef.h"
+#include "TComRectangle.h"
 
 // forward declarations
 class  TComDataCU;
@@ -51,8 +52,17 @@ struct WPScalingParam;
 /// weighting prediction class
 class TComWeightPrediction
 {
+  // Decoder-only observation of weighted P-slice luma. Encoder instances stay disabled.
+  Int m_tracePOC;
+  TComRectangle m_traceRect;
+
 public:
   TComWeightPrediction();
+  Void setPredictionTrace(Int poc, const TComRectangle &rect) { m_tracePOC = poc; m_traceRect = rect; }
+  Bool predictionTraceEnabled() const { return m_tracePOC >= 0; }
+  Bool traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, UInt h) const;
+  static Void traceSamples(const char *stage, const Pel *src, Int stride, UInt w, UInt h);
+
 
   Void  getWpScaling(                 TComDataCU     *const pcCU,
                                 const Int                   iRefIdx0,

@@ -2604,6 +2604,21 @@ Void TComDataCU::getPartPosition( UInt partIdx, Int& xP, Int& yP, Int& nPSW, Int
   }
 }
 
+// The prediction trace is enabled only for P-slice luma, so only L0 can supply a spatial MV.
+static Void traceMvpNeighbour(const char *mode, MVP_DIR dir, const TComDataCU *cu, UInt idx)
+{
+  const Bool inter = cu && cu->isInter(idx);
+  const Int ref = inter ? cu->getCUMvField(REF_PIC_LIST_0)->getRefIdx(idx) : -1;
+  fprintf(stderr, "HMPRED neighbour mode=%s dir=%d available=%d inter=%d refIdx=%d",
+          mode, Int(dir), Int(cu != NULL), Int(inter), ref);
+  if (ref >= 0)
+  {
+    const TComMv &mv = cu->getCUMvField(REF_PIC_LIST_0)->getMv(idx);
+    fprintf(stderr, " refPOC=%d x=%d y=%d", cu->getSlice()->getRefPOC(REF_PIC_LIST_0, ref), mv.getHor(), mv.getVer());
+  }
+  fprintf(stderr, "\n");
+}
+
 /** Constructs a list of candidates for AMVP (See specification, section "Derivation process for motion vector predictor candidates")
  * \param uiPartIdx
  * \param uiPartAddr
@@ -2611,7 +2626,7 @@ Void TComDataCU::getPartPosition( UInt partIdx, Int& xP, Int& yP, Int& nPSW, Int
  * \param iRefIdx
  * \param pInfo
  */
-Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const RefPicList eRefPicList, const Int refIdx, AMVPInfo* pInfo ) const
+Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const RefPicList eRefPicList, const Int refIdx, AMVPInfo* pInfo, Bool trace ) const
 {
   pInfo->iN = 0;
   if (refIdx < 0)
@@ -2631,10 +2646,18 @@ Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const Re
   {
     UInt idx;
     const TComDataCU* tmpCU = getPUBelowLeft(idx, partIdxLB);
+    if (trace)
+    {
+      fprintf(stderr, "HMPRED left source=A0 available=%d inter=%d\n", Int(tmpCU != NULL), Int(tmpCU && tmpCU->isInter(idx)));
+    }
     isScaledFlagLX = (tmpCU != NULL) && (tmpCU->isInter(idx));
     if (!isScaledFlagLX)
     {
       tmpCU = getPULeft(idx, partIdxLB);
+      if (trace)
+      {
+        fprintf(stderr, "HMPRED left source=A1 available=%d inter=%d\n", Int(tmpCU != NULL), Int(tmpCU && tmpCU->isInter(idx)));
+      }
       isScaledFlagLX = (tmpCU != NULL) && (tmpCU->isInter(idx));
     }
   }
@@ -2642,16 +2665,16 @@ Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const Re
   // Left predictor search
   if (isScaledFlagLX)
   {
-    Bool bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxLB, MD_BELOW_LEFT);
+    Bool bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxLB, MD_BELOW_LEFT, trace);
     if (!bAdded)
     {
-      bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxLB, MD_LEFT );
+      bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxLB, MD_LEFT, trace);
       if(!bAdded)
       {
-        bAdded = xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxLB, MD_BELOW_LEFT);
+        bAdded = xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxLB, MD_BELOW_LEFT, trace);
         if (!bAdded)
         {
-          xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxLB, MD_LEFT );
+          xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxLB, MD_LEFT, trace);
         }
       }
     }
@@ -2659,30 +2682,37 @@ Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const Re
 
   // Above predictor search
   {
-    Bool bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE_RIGHT);
+    Bool bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE_RIGHT, trace);
     if (!bAdded)
     {
-      bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE);
+      bAdded = xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE, trace);
       if(!bAdded)
       {
-        xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxLT, MD_ABOVE_LEFT);
+        xAddMVPCandUnscaled( *pInfo, eRefPicList, refIdx, partIdxLT, MD_ABOVE_LEFT, trace);
       }
     }
   }
 
   if(!isScaledFlagLX)
   {
-    Bool bAdded = xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE_RIGHT);
+    Bool bAdded = xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE_RIGHT, trace);
     if (!bAdded)
     {
-      bAdded = xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE);
+      bAdded = xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxRT, MD_ABOVE, trace);
       if(!bAdded)
       {
-        xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxLT, MD_ABOVE_LEFT);
+        xAddMVPCandWithScaling( *pInfo, eRefPicList, refIdx, partIdxLT, MD_ABOVE_LEFT, trace);
       }
     }
   }
 
+  if (trace)
+  {
+    for (Int i = 0; i < pInfo->iN; i++)
+    {
+      fprintf(stderr, "HMPRED spatial idx=%d x=%d y=%d\n", i, pInfo->m_acMvCand[i].getHor(), pInfo->m_acMvCand[i].getVer());
+    }
+  }
   if ( pInfo->iN == 2 )
   {
     if ( pInfo->m_acMvCand[ 0 ] == pInfo->m_acMvCand[ 1 ] )
@@ -2693,6 +2723,10 @@ Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const Re
 #if MCTS_ENC_CHECK
   pInfo->numSpatialMVPCandidates = pInfo->iN;
 #endif
+  if (trace)
+  {
+    fprintf(stderr, "HMPRED unique count=%d tmvp=%d\n", pInfo->iN, Int(getSlice()->getEnableTMVPFlag()));
+  }
   if (pInfo->iN < AMVP_MAX_NUM_CANDS && getSlice()->getEnableTMVPFlag() )
   {
     // Get Temporal Motion Predictor
@@ -2732,7 +2766,7 @@ Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const Re
         absPartAddr = 0;
       }
     }
-    if ( ctuRsAddr >= 0 && xGetColMVP( eRefPicList, ctuRsAddr, absPartAddr, cColMv, refIdx_Col ) )
+    if ( ctuRsAddr >= 0 && xGetColMVP( eRefPicList, ctuRsAddr, absPartAddr, cColMv, refIdx_Col, trace ) )
     {
       pInfo->m_acMvCand[pInfo->iN++] = cColMv;
     }
@@ -2740,7 +2774,7 @@ Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const Re
     {
       UInt uiPartIdxCenter;
       xDeriveCenterIdx( partIdx, uiPartIdxCenter );
-      if (xGetColMVP( eRefPicList, getCtuRsAddr(), uiPartIdxCenter,  cColMv, refIdx_Col ))
+      if (xGetColMVP( eRefPicList, getCtuRsAddr(), uiPartIdxCenter,  cColMv, refIdx_Col, trace ))
       {
         pInfo->m_acMvCand[pInfo->iN++] = cColMv;
       }
@@ -2748,10 +2782,19 @@ Void TComDataCU::fillMvpCand ( const UInt partIdx, const UInt partAddr, const Re
     //----  co-located RightBottom Temporal Predictor  ---//
   }
 
+  const Int beforePadding = pInfo->iN;
   while (pInfo->iN < AMVP_MAX_NUM_CANDS)
   {
     pInfo->m_acMvCand[pInfo->iN].set(0,0);
     pInfo->iN++;
+  }
+  if (trace)
+  {
+    for (Int i = 0; i < pInfo->iN; i++)
+    {
+      fprintf(stderr, "HMPRED candidate idx=%d x=%d y=%d padding=%d\n", i, pInfo->m_acMvCand[i].getHor(),
+              pInfo->m_acMvCand[i].getVer(), Int(i >= beforePadding));
+    }
   }
   return ;
 }
@@ -2834,7 +2877,7 @@ Bool TComDataCU::isSkipped( UInt uiPartIdx ) const
 // Protected member functions
 // ====================================================================================================================
 
-Bool TComDataCU::xAddMVPCandUnscaled( AMVPInfo &info, const RefPicList eRefPicList, const Int iRefIdx, const UInt uiPartUnitIdx, const MVP_DIR eDir ) const
+Bool TComDataCU::xAddMVPCandUnscaled( AMVPInfo &info, const RefPicList eRefPicList, const Int iRefIdx, const UInt uiPartUnitIdx, const MVP_DIR eDir, Bool trace ) const
 {
   const TComDataCU* neibCU = NULL;
   UInt neibPUPartIdx;
@@ -2871,6 +2914,10 @@ Bool TComDataCU::xAddMVPCandUnscaled( AMVPInfo &info, const RefPicList eRefPicLi
     }
   }
 
+  if (trace)
+  {
+    traceMvpNeighbour("same", eDir, neibCU, neibCU ? neibPUPartIdx : 0);
+  }
   if ( neibCU == NULL )
   {
     return false;
@@ -2902,7 +2949,7 @@ Bool TComDataCU::xAddMVPCandUnscaled( AMVPInfo &info, const RefPicList eRefPicLi
  * \param eDir
  * \returns Bool
  */
-Bool TComDataCU::xAddMVPCandWithScaling( AMVPInfo &info, const RefPicList eRefPicList, const Int iRefIdx, const UInt uiPartUnitIdx, const MVP_DIR eDir ) const
+Bool TComDataCU::xAddMVPCandWithScaling( AMVPInfo &info, const RefPicList eRefPicList, const Int iRefIdx, const UInt uiPartUnitIdx, const MVP_DIR eDir, Bool trace ) const
 {
   const TComDataCU* neibCU = NULL;
   UInt neibPUPartIdx;
@@ -2939,6 +2986,10 @@ Bool TComDataCU::xAddMVPCandWithScaling( AMVPInfo &info, const RefPicList eRefPi
     }
   }
 
+  if (trace)
+  {
+    traceMvpNeighbour("scale", eDir, neibCU, neibCU ? neibPUPartIdx : 0);
+  }
   if ( neibCU == NULL )
   {
     return false;
@@ -2971,6 +3022,10 @@ Bool TComDataCU::xAddMVPCandWithScaling( AMVPInfo &info, const RefPicList eRefPi
         {
           const Int neibRefPOC = neibCU->getSlice()->getRefPOC( eRefPicListIndex, neibRefIdx );
           const Int scale      = xGetDistScaleFactor( currPOC, currRefPOC, neibPOC, neibRefPOC );
+          if (trace)
+          {
+            fprintf(stderr, "HMPRED scale factor=%d\n", scale);
+          }
           if ( scale == 4096 )
           {
             rcMv = cMvPred;
@@ -2989,12 +3044,16 @@ Bool TComDataCU::xAddMVPCandWithScaling( AMVPInfo &info, const RefPicList eRefPi
   return false;
 }
 
-Bool TComDataCU::xGetColMVP( const RefPicList eRefPicList, const Int ctuRsAddr, const Int partUnitIdx, TComMv& rcMv, const Int refIdx ) const
+Bool TComDataCU::xGetColMVP( const RefPicList eRefPicList, const Int ctuRsAddr, const Int partUnitIdx, TComMv& rcMv, const Int refIdx, Bool trace ) const
 {
   const UInt absPartAddr = partUnitIdx;
 
   // use coldir.
   const TComPic    * const pColPic = getSlice()->getRefPic( RefPicList(getSlice()->isInterB() ? 1-getSlice()->getColFromL0Flag() : 0), getSlice()->getColRefIdx());
+  if (trace)
+  {
+    fprintf(stderr, "HMPRED temporal poc=%d ctu=%d z=%d\n", pColPic->getPOC(), ctuRsAddr, partUnitIdx);
+  }
 #if REDUCED_ENCODER_MEMORY
   if (!pColPic->getPicSym()->hasDPBPerCtuData())
   {
@@ -3017,6 +3076,10 @@ Bool TComDataCU::xGetColMVP( const RefPicList eRefPicList, const Int ctuRsAddr, 
   if (!pColCtu->isInter(absPartAddr))
 #endif
   {
+    if (trace)
+    {
+      fprintf(stderr, "HMPRED rejected reason=nonInter\n");
+    }
     return false;
   }
 

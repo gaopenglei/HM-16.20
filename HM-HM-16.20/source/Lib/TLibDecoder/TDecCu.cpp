@@ -492,6 +492,21 @@ Void TDecCu::xReconInter( TComDataCU* pcCU, UInt uiDepth )
   }
 #endif
   m_pcPrediction->motionCompensation( pcCU, m_ppcYuvReco[uiDepth] );
+  if (m_pcPrediction->predictionTraceEnabled() && pcCU->getSlice()->getPOC() == m_traceRegion.poc)
+  {
+    const TComYuv *pred = m_ppcYuvReco[uiDepth];
+    for (UInt i = 0; i < pcCU->getNumPartitions(); i++)
+    {
+      UInt addr;
+      Int w, h;
+      pcCU->getPartIndexAndSize(i, addr, w, h);
+      if (m_pcPrediction->traceLumaPU(pcCU, addr, w, h))
+      {
+        fprintf(stderr, "HMPRED compensated ctu=%u cuZ=%u pu=%u\n", pcCU->getCtuRsAddr(), pcCU->getZorderIdxInCtu(), i);
+        m_pcPrediction->traceSamples("beforeRecon", pred->getAddr(COMPONENT_Y, addr), pred->getStride(COMPONENT_Y), w, h);
+      }
+    }
+  }
 
 #if DEBUG_STRING
   const Int debugPredModeMask=DebugStringGetPredModeMask(MODE_INTER);

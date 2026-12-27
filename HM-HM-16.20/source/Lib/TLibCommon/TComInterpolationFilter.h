@@ -70,6 +70,7 @@ class TComInterpolationFilter
 
 public:
   TComInterpolationFilter() {}
+  static const TFilterCoeff *getLumaTaps(UInt phase) { return m_lumaFilter[phase]; }
   ~TComInterpolationFilter() {}
 
   Void filterHor(const ComponentID compID, Pel *src, Int srcStride, Pel *dst, Int dstStride, Int width, Int height, Int frac,               Bool isLast, const ChromaFormat fmt, const Int bitDepth );

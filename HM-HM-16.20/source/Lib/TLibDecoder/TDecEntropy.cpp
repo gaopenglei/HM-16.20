@@ -375,7 +375,21 @@ Void TDecEntropy::decodeMVPIdxPU( TComDataCU* pcSubCU, UInt uiPartAddr, UInt uiD
   {
     m_pcEntropyDecoderIf->parseMVPIdx( iMVPIdx );
   }
-  pcSubCU->fillMvpCand(uiPartIdx, uiPartAddr, eRefList, iRefIdx, pAMVPInfo);
+  Bool trace = false;
+  if (iRefIdx >= 0 && m_pcPrediction->predictionTraceEnabled())
+  {
+    UInt addr;
+    Int w, h;
+    pcSubCU->getPartIndexAndSize(uiPartIdx, addr, w, h);
+    trace = m_pcPrediction->traceLumaPU(pcSubCU, addr, w, h);
+    if (trace)
+    {
+      fprintf(stderr, "HMPRED amvp poc=%d ctu=%u cuZ=%u pu=%u dir=%u list=%d refIdx=%d refPOC=%d\n",
+              pcSubCU->getSlice()->getPOC(), pcSubCU->getCtuRsAddr(), pcSubCU->getZorderIdxInCtu(), uiPartIdx,
+              UInt(pcSubCU->getInterDir(uiPartAddr)), Int(eRefList), iRefIdx, pcSubCU->getSlice()->getRefPOC(eRefList, iRefIdx));
+    }
+  }
+  pcSubCU->fillMvpCand(uiPartIdx, uiPartAddr, eRefList, iRefIdx, pAMVPInfo, trace);
 #if MCTS_ENC_CHECK
   if ((iRefIdx >= 0) && m_pConformanceCheck->getTMctsCheck() && pcSubCU->isLastColumnCTUInTile() && (iMVPIdx == pAMVPInfo->numSpatialMVPCandidates))
   {
@@ -387,6 +401,12 @@ Void TDecEntropy::decodeMVPIdxPU( TComDataCU* pcSubCU, UInt uiPartAddr, UInt uiD
   if ( iRefIdx >= 0 )
   {
     m_pcPrediction->getMvPredAMVP( pcSubCU, uiPartIdx, uiPartAddr, eRefList, cMv);
+    if (trace)
+    {
+      const TComMv &diff = pcSubCUMvField->getMvd(uiPartAddr);
+      fprintf(stderr, "HMPRED selected idx=%d predX=%d predY=%d mvdX=%d mvdY=%d\n",
+              iMVPIdx, cMv.getHor(), cMv.getVer(), diff.getHor(), diff.getVer());
+    }
     cMv += pcSubCUMvField->getMvd( uiPartAddr );
   }
 

@@ -658,6 +658,38 @@ Void TComPrediction::xPredInterBlk(const ComponentID compID, TComDataCU *cu, TCo
   UInt    cxWidth  = width  >> refPic->getComponentScaleX(compID);
   UInt    cxHeight = height >> refPic->getComponentScaleY(compID);
 
+  if (compID == COMPONENT_Y && traceLumaPU(cu, partAddr, width, height))
+  {
+    const Int x = cu->getCUPelX() + g_auiRasterToPelX[g_auiZscanToRaster[partAddr]];
+    const Int y = cu->getCUPelY() + g_auiRasterToPelY[g_auiZscanToRaster[partAddr]];
+    const Int left = xFrac ? NTAPS_LUMA/2 - 1 : 0;
+    const Int top = yFrac ? NTAPS_LUMA/2 - 1 : 0;
+    const Int rw = width + (xFrac ? NTAPS_LUMA-1 : 0);
+    const Int rh = height + (yFrac ? NTAPS_LUMA-1 : 0);
+    const Int rx = x + (mv->getHor() >> shiftHor) - left;
+    const Int ry = y + (mv->getVer() >> shiftVer) - top;
+    const Bool extended = rx < 0 || ry < 0 || rx+rw > refPic->getWidth(compID) || ry+rh > refPic->getHeight(compID);
+    fprintf(stderr, "HMPRED reference poc=%d x=%d y=%d w=%d h=%d mvX=%d mvY=%d fx=%d fy=%d"
+                    " rx=%d ry=%d rw=%d rh=%d extended=%d internal=%d\n",
+            cu->getSlice()->getPOC(), x, y, width, height, mv->getHor(), mv->getVer(), xFrac, yFrac,
+            rx, ry, rw, rh, Int(extended), Int(bi));
+    for (Int axis = 0; axis < 2; axis++)
+    {
+      const Int phase = axis ? yFrac : xFrac;
+      if (phase)
+      {
+        const TFilterCoeff *taps = TComInterpolationFilter::getLumaTaps(phase);
+        fprintf(stderr, "HMPRED filter axis=%s phase=%d precision=%d taps=", axis ? "y" : "x", phase, IF_FILTER_PREC);
+        for (Int k = 0; k < NTAPS_LUMA; k++)
+        {
+          fprintf(stderr, "%s%d", k ? "," : "", Int(taps[k]));
+        }
+        fprintf(stderr, "\n");
+      }
+    }
+    traceSamples("reference", ref - top*refStride - left, refStride, rw, rh);
+  }
+
   const ChromaFormat chFmt = cu->getPic()->getChromaFormat();
 
   if ( yFrac == 0 )
