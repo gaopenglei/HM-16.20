@@ -1146,7 +1146,7 @@ Void TDecSbac::parseTransformSkipFlags (TComTU &rTu, ComponentID component)
  *
  * This method decodes the X and Y component within a block of the last significant coefficient.
  */
-Void TDecSbac::parseLastSignificantXY( UInt& uiPosLastX, UInt& uiPosLastY, Int width, Int height, ComponentID component, UInt uiScanIdx )
+Void TDecSbac::parseLastSignificantXY( UInt& uiPosLastX, UInt& uiPosLastY, Int width, Int height, ComponentID component, UInt uiScanIdx, Bool trace )
 {
   UInt uiLast;
 
@@ -1194,6 +1194,11 @@ Void TDecSbac::parseLastSignificantXY( UInt& uiPosLastX, UInt& uiPosLastY, Int w
 
   // EP-coded part
 
+  if (trace)
+  {
+    fprintf(stderr, "HMCOEFF prefix x=%u y=%u\n", uiPosLastX, uiPosLastY);
+  }
+
   if ( uiPosLastX > 3 )
   {
     UInt uiTemp  = 0;
@@ -1202,6 +1207,10 @@ Void TDecSbac::parseLastSignificantXY( UInt& uiPosLastX, UInt& uiPosLastY, Int w
     {
       m_pcTDecBinIf->decodeBinEP( uiLast RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
       uiTemp += uiLast << i;
+    }
+    if (trace)
+    {
+      fprintf(stderr, "HMCOEFF suffix axis=X bits=%u value=%u\n", uiCount, uiTemp);
     }
     uiPosLastX = g_uiMinInGroup[ uiPosLastX ] + uiTemp;
   }
@@ -1213,6 +1222,10 @@ Void TDecSbac::parseLastSignificantXY( UInt& uiPosLastX, UInt& uiPosLastY, Int w
     {
       m_pcTDecBinIf->decodeBinEP( uiLast RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
       uiTemp += uiLast << i;
+    }
+    if (trace)
+    {
+      fprintf(stderr, "HMCOEFF suffix axis=Y bits=%u value=%u\n", uiCount, uiTemp);
     }
     uiPosLastY = g_uiMinInGroup[ uiPosLastY ] + uiTemp;
   }
@@ -1354,9 +1367,29 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
   TUEntropyCodingParameters codingParameters;
   getTUEntropyCodingParameters(codingParameters, rTu, compID);
 
+  // Detail is opt-in for 8x8 luma TUs. Observe existing syntax values only.
+  Bool trace = false;
+  if (m_traceRegion.enabled() && compID == COMPONENT_Y && m_traceRegion.comp == compID &&
+      pcCU->getSlice()->getPOC() == m_traceRegion.poc && uiWidth == 8 && uiHeight == 8)
+  {
+    const UInt raster = g_auiZscanToRaster[uiAbsPartIdx];
+    const UInt x = pcCU->getCUPelX() + g_auiRasterToPelX[raster];
+    const UInt y = pcCU->getCUPelY() + g_auiRasterToPelY[raster];
+    trace = m_traceRegion.intersects(x, y, uiWidth, uiHeight);
+    if (trace)
+    {
+      const Bool chroma = sps.getChromaFormatIdc() != CHROMA_400;
+      fprintf(stderr, "HMCOEFF tu poc=%d ctu=%u z=%u comp=Y x=%u y=%u w=%u h=%u scan=%d cbRoot=%d crRoot=%d hiding=%d eligible=%d threshold=%d\n",
+              m_traceRegion.poc, pcCU->getCtuRsAddr(), uiAbsPartIdx, x, y, uiWidth, uiHeight,
+              Int(codingParameters.scanType), chroma ? Int(pcCU->getCbf(uiAbsPartIdx, COMPONENT_Cb, 0)) : 0,
+              chroma ? Int(pcCU->getCbf(uiAbsPartIdx, COMPONENT_Cr, 0)) : 0,
+              Int(pcCU->getSlice()->getPPS()->getSignDataHidingEnabledFlag()), Int(beValid), Int(SBH_THRESHOLD));
+    }
+  }
+
   //===== decode last significant =====
   UInt uiPosLastX, uiPosLastY;
-  parseLastSignificantXY( uiPosLastX, uiPosLastY, uiWidth, uiHeight, compID, codingParameters.scanType );
+  parseLastSignificantXY( uiPosLastX, uiPosLastY, uiWidth, uiHeight, compID, codingParameters.scanType, trace );
   UInt uiBlkPosLast      = uiPosLastX + (uiPosLastY<<uiLog2BlockWidth);
   pcCoef[ uiBlkPosLast ] = 1;
 
@@ -1423,6 +1456,12 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
       uiSigCoeffGroupFlag[ iCGBlkPos ] = uiSigCoeffGroup;
     }
 
+    if (trace)
+    {
+      fprintf(stderr, "HMCOEFF group index=%d x=%d y=%d coded=%u explicit=%d\n",
+              iSubSet, iCGPosX, iCGPosY, uiSigCoeffGroupFlag[iCGBlkPos], Int(iSubSet != iLastScanSet && iSubSet != 0));
+    }
+
     // decode significant_coeff_flag
     const Int patternSigCtx = TComTrQuant::calcPatternSigCtx(uiSigCoeffGroupFlag, iCGPosX, iCGPosY, codingParameters.widthInGroups, codingParameters.heightInGroups);
 
@@ -1443,6 +1482,11 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
         {
           uiSig = 1;
         }
+      }
+      if (trace)
+      {
+        fprintf(stderr, "HMCOEFF sig scan=%d pos=%u value=%u explicit=%d\n", iScanPosSig, uiBlkPos, uiSig,
+                Int(uiSigCoeffGroupFlag[iCGBlkPos] && (iScanPosSig > iSubPos || iSubSet == 0 || numNonZero)));
       }
       pcCoef[ uiBlkPos ] = uiSig;
       if( uiSig )
@@ -1497,6 +1541,10 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
         {
           c1++;
         }
+        if (trace)
+        {
+          fprintf(stderr, "HMCOEFF gt1 idx=%d value=%u\n", idx, uiBin);
+        }
         absCoeff[ idx ] = uiBin + 1;
       }
 
@@ -1506,6 +1554,10 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
         if ( firstC2FlagIdx != -1)
         {
           m_pcTDecBinIf->decodeBin( uiBin, baseCtxMod[0] RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype_gt2) );
+          if (trace)
+          {
+            fprintf(stderr, "HMCOEFF gt2 idx=%d value=%u\n", firstC2FlagIdx, uiBin);
+          }
           absCoeff[ firstC2FlagIdx ] = uiBin + 2;
           if (uiBin != 0)
           {
@@ -1540,6 +1592,13 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
         coeffSigns <<= 32 - numNonZero;
       }
 
+      if (trace)
+      {
+        const Int count = numNonZero - Int(signHidden && beValid);
+        fprintf(stderr, "HMCOEFF signs count=%d packed=%u hidden=%d distance=%d\n",
+                count, coeffSigns >> (32 - count), Int(signHidden && beValid), lastNZPosInCG - firstNZPosInCG);
+      }
+
       Int iFirstCoeff2 = 1;
       if (escapeDataPresentInGroup)
       {
@@ -1552,6 +1611,10 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
             UInt uiLevel;
             xReadCoefRemainExGolomb( uiLevel, uiGoRiceParam, extendedPrecision, maxLog2TrDynamicRange RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype_escs) );
 
+            if (trace)
+            {
+              fprintf(stderr, "HMCOEFF remaining idx=%d value=%u rice=%u base=%u\n", idx, uiLevel, uiGoRiceParam, baseLevel);
+            }
             absCoeff[ idx ] = uiLevel + baseLevel;
 
             if (absCoeff[idx] > (3 << uiGoRiceParam))
@@ -1605,6 +1668,19 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
           coeffSigns <<= 1;
         }
       }
+    }
+  }
+
+  if (trace)
+  {
+    for (UInt y = 0; y < uiHeight; y++)
+    {
+      fprintf(stderr, "HMCOEFF row stage=S02 row=%u stride=%u samples=", y, uiWidth);
+      for (UInt x = 0; x < uiWidth; x++)
+      {
+        fprintf(stderr, "%s%d", x ? "," : "", Int(pcCoef[y * uiWidth + x]));
+      }
+      fputc('\n', stderr);
     }
   }
 

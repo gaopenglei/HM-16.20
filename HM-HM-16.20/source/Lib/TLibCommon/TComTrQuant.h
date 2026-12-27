@@ -40,6 +40,7 @@
 
 #include "CommonDef.h"
 #include "TComYuv.h"
+#include "TComRectangle.h"
 #include "TComDataCU.h"
 #include "TComChromaFormat.h"
 #include "ContextTables.h"
@@ -100,6 +101,8 @@ class TComTrQuant
 public:
   TComTrQuant();
   ~TComTrQuant();
+  Void setResidualTrace(Int poc, const TComRectangle &rect) { m_tracePOC = poc; m_traceRect = rect; }
+
 
   // initialize class
   Void init                 ( UInt  uiMaxTrSize,
@@ -204,6 +207,8 @@ protected:
   Int     m_sliceNsamples[LEVEL_RANGE+1];
   Double  m_sliceSumC[LEVEL_RANGE+1] ;
 #endif
+  Int m_tracePOC;
+  TComRectangle m_traceRect;
   TCoeff* m_plTempCoeff;
 
 //  QpParam  m_cQP; - removed - placed on the stack.
@@ -307,10 +312,10 @@ __inline UInt              xGetCodedLevel  ( Double&          rd64CodedCost,
                  const TCoeff      * pSrc,
                        TCoeff      * pDes,
                  const ComponentID   compID,
-                 const QpParam      &cQP );
+                 const QpParam      &cQP, Bool trace );
 
   // inverse transform
-  Void xIT    ( const Int channelBitDepth, Bool useDST, TCoeff* plCoef, Pel* pResidual, UInt uiStride, Int iWidth, Int iHeight, const Int maxLog2TrDynamicRange );
+  Void xIT    ( const Int channelBitDepth, Bool useDST, TCoeff* plCoef, Pel* pResidual, UInt uiStride, Int iWidth, Int iHeight, const Int maxLog2TrDynamicRange, Bool trace );
 
   // inverse skipping transform
   Void xITransformSkip ( TCoeff* plCoef, Pel* pResidual, UInt uiStride, TComTU &rTu, const ComponentID component );

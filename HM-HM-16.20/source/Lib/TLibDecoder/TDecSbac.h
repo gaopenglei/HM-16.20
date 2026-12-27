@@ -141,7 +141,7 @@ public:
 
   Void parseIPCMInfo      ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth);
 
-  Void parseLastSignificantXY( UInt& uiPosLastX, UInt& uiPosLastY, Int width, Int height, ComponentID component, UInt uiScanIdx );
+  Void parseLastSignificantXY( UInt& uiPosLastX, UInt& uiPosLastY, Int width, Int height, ComponentID component, UInt uiScanIdx, Bool trace );
   Void parseCoeffNxN      ( class TComTU &rTu, ComponentID compID  );
   Void parseTransformSkipFlags ( class TComTU &rTu, ComponentID component );
 

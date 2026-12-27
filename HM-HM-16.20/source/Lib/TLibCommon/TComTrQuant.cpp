@@ -125,6 +125,7 @@ QpParam::QpParam(const TComDataCU &cu, const ComponentID compID)
 
 TComTrQuant::TComTrQuant()
 {
+  m_tracePOC = -1;
   // allocate temporary buffers
   m_plTempCoeff  = new TCoeff[ MAX_CU_SIZE*MAX_CU_SIZE ];
 
@@ -915,6 +916,21 @@ Void xTrMxN(Int bitDepth, TCoeff *block, TCoeff *coeff, Int iWidth, Int iHeight,
 }
 
 
+// Emit each snapshot while its buffer is still live. S04 has HM's transposed layout.
+template<typename T>
+static Void traceResidualRows(const char *stage, const T *src, UInt stride, UInt width, UInt height)
+{
+  for (UInt y = 0; y < height; y++)
+  {
+    fprintf(stderr, "HMCOEFF row stage=%s row=%u stride=%u samples=", stage, y, stride);
+    for (UInt x = 0; x < width; x++)
+    {
+      fprintf(stderr, "%s%d", x ? "," : "", Int(src[y * stride + x]));
+    }
+    fputc('\n', stderr);
+  }
+}
+
 /** MxN inverse transform (2D)
 *  \param bitDepth              [in]  bit depth
 *  \param coeff                 [in]  transform coefficients
@@ -924,7 +940,7 @@ Void xTrMxN(Int bitDepth, TCoeff *block, TCoeff *coeff, Int iWidth, Int iHeight,
 *  \param useDST                [in]
 *  \param maxLog2TrDynamicRange [in]
 */
-Void xITrMxN(Int bitDepth, TCoeff *coeff, TCoeff *block, Int iWidth, Int iHeight, Bool useDST, const Int maxLog2TrDynamicRange)
+Void xITrMxN(Int bitDepth, TCoeff *coeff, TCoeff *block, Int iWidth, Int iHeight, Bool useDST, const Int maxLog2TrDynamicRange, Bool trace )
 {
   const Int TRANSFORM_MATRIX_SHIFT = g_transformMatrixShift[TRANSFORM_INVERSE];
 
@@ -959,6 +975,14 @@ Void xITrMxN(Int bitDepth, TCoeff *coeff, TCoeff *block, Int iWidth, Int iHeight
 
     default:
       assert(0); exit (1); break;
+  }
+
+  if (trace)
+  {
+    fprintf(stderr, "HMCOEFF inverse path=xITrMxN dst=%d vertical=%d horizontal=%d min1=%d max1=%d min2=%d max2=%d\n",
+            Int(useDST), shift_1st, shift_2nd, Int(clipMinimum), Int(clipMaximum),
+            Int(std::numeric_limits<Pel>::min()), Int(std::numeric_limits<Pel>::max()));
+    traceResidualRows("S04", tmp, iHeight, iHeight, iWidth);
   }
 
   switch (iWidth)
@@ -1309,7 +1333,7 @@ Void TComTrQuant::xDeQuant(       TComTU        &rTu,
                             const TCoeff       * pSrc,
                                   TCoeff       * pDes,
                             const ComponentID    compID,
-                            const QpParam       &cQP )
+                            const QpParam       &cQP, Bool trace )
 {
   assert(compID<MAX_NUM_COMPONENT);
 
@@ -1345,6 +1369,11 @@ Void TComTrQuant::xDeQuant(       TComTU        &rTu,
   const Int QP_rem = cQP.rem;
 
   const Int rightShift = (IQUANT_SHIFT - (iTransformShift + QP_per)) + (enableScalingLists ? LOG2_SCALING_LIST_NEUTRAL_VALUE : 0);
+  if (trace)
+  {
+    fprintf(stderr, "HMCOEFF quant qp=%d per=%d rem=%d scaling=%d bitDepth=%d range=%d transformShift=%d rightShift=%d\n",
+            cQP.Qp, QP_per, QP_rem, Int(enableScalingLists), channelBitDepth, maxLog2TrDynamicRange, iTransformShift, rightShift);
+  }
 
   if(enableScalingLists)
   {
@@ -1395,6 +1424,12 @@ Void TComTrQuant::xDeQuant(       TComTU        &rTu,
     const UInt             targetInputBitDepth = std::min<UInt>((maxLog2TrDynamicRange + 1), (((sizeof(Intermediate_Int) * 8) + rightShift) - scaleBits));
     const Intermediate_Int inputMinimum        = -(1 << (targetInputBitDepth - 1));
     const Intermediate_Int inputMaximum        =  (1 << (targetInputBitDepth - 1)) - 1;
+
+    if (trace)
+    {
+      fprintf(stderr, "HMCOEFF flat scale=%d inputMin=%d inputMax=%d min=%d max=%d\n",
+              scale, Int(inputMinimum), Int(inputMaximum), Int(transformMinimum), Int(transformMaximum));
+    }
 
     if (rightShift > 0)
     {
@@ -1605,7 +1640,26 @@ Void TComTrQuant::invTransformNxN(      TComTU        &rTu,
     printBlock(pcCoeff, uiWidth, uiHeight, uiWidth);
 #endif
 
-    xDeQuant(rTu, pcCoeff, m_plTempCoeff, compID, cQP);
+    Bool trace = false;
+    if (m_tracePOC >= 0 && pcCU->getSlice()->getPOC() == m_tracePOC &&
+        compID == COMPONENT_Y && uiWidth == 8 && uiHeight == 8)
+    {
+      const UInt x = pcCU->getCUPelX() + rect.x0;
+      const UInt y = pcCU->getCUPelY() + rect.y0;
+      trace = x < m_traceRect.x0 + m_traceRect.width && y < m_traceRect.y0 + m_traceRect.height &&
+              m_traceRect.x0 < x + uiWidth && m_traceRect.y0 < y + uiHeight;
+      if (trace)
+      {
+        fprintf(stderr, "HMCOEFF transform poc=%d ctu=%u comp=Y x=%u y=%u w=%u h=%u skip=%d\n",
+                m_tracePOC, pcCU->getCtuRsAddr(), x, y, uiWidth, uiHeight, Int(pcCU->getTransformSkip(uiAbsPartIdx, compID)));
+      }
+    }
+
+    xDeQuant(rTu, pcCoeff, m_plTempCoeff, compID, cQP, trace);
+    if (trace)
+    {
+      traceResidualRows("S03", m_plTempCoeff, uiWidth, uiWidth, uiHeight);
+    }
 
 #if DEBUG_TRANSFORM_AND_QUANTISE
     std::cout << g_debugCounter << ": " << uiWidth << "x" << uiHeight << " channel " << compID << " TU between dequantiser and inverse-transform\n";
@@ -1642,7 +1696,11 @@ Void TComTrQuant::invTransformNxN(      TComTU        &rTu,
 #else
       const Int channelBitDepth = pcCU->getSlice()->getSPS()->getBitDepth(toChannelType(compID));
 #endif
-      xIT( channelBitDepth, rTu.useDST(compID), m_plTempCoeff, pcResidual, uiStride, uiWidth, uiHeight, pcCU->getSlice()->getSPS()->getMaxLog2TrDynamicRange(toChannelType(compID)) );
+      xIT( channelBitDepth, rTu.useDST(compID), m_plTempCoeff, pcResidual, uiStride, uiWidth, uiHeight, pcCU->getSlice()->getSPS()->getMaxLog2TrDynamicRange(toChannelType(compID)), trace );
+      if (trace)
+      {
+        traceResidualRows("S05", pcResidual, uiStride, uiWidth, uiHeight);
+      }
 
 #if DEBUG_STRING
       if (psDebug)
@@ -1975,7 +2033,7 @@ Void TComTrQuant::xT( const Int channelBitDepth, Bool useDST, Pel* piBlkResi, UI
  *  \param iHeight transform height
  *  \param maxLog2TrDynamicRange
  */
-Void TComTrQuant::xIT( const Int channelBitDepth, Bool useDST, TCoeff* plCoef, Pel* pResidual, UInt uiStride, Int iWidth, Int iHeight, const Int maxLog2TrDynamicRange )
+Void TComTrQuant::xIT( const Int channelBitDepth, Bool useDST, TCoeff* plCoef, Pel* pResidual, UInt uiStride, Int iWidth, Int iHeight, const Int maxLog2TrDynamicRange, Bool trace )
 {
 #if MATRIX_MULT
   if( iWidth == iHeight )
@@ -1990,7 +2048,7 @@ Void TComTrQuant::xIT( const Int channelBitDepth, Bool useDST, TCoeff* plCoef, P
 
   memcpy(coeff, plCoef, (iWidth * iHeight * sizeof(TCoeff)));
 
-  xITrMxN( channelBitDepth, coeff, block, iWidth, iHeight, useDST, maxLog2TrDynamicRange );
+  xITrMxN( channelBitDepth, coeff, block, iWidth, iHeight, useDST, maxLog2TrDynamicRange, trace );
 
   for (Int y = 0; y < iHeight; y++)
   {
