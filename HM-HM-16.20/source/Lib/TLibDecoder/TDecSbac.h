@@ -66,6 +66,8 @@ public:
   TDecSbac();
   virtual ~TDecSbac();
 
+  Bool  traceEnabled              () const            { return m_tracePOC >= 0; }
+  Void  setTracePOC               ( Int poc )         { m_tracePOC = poc; }
   Void  init                      ( TDecBinIf* p )    { m_pcTDecBinIf = p; }
   Void  uninit                    (              )    { m_pcTDecBinIf = 0; }
 
@@ -104,6 +106,7 @@ private:
   Void  xReadCoefRemainExGolomb ( UInt &rSymbol, UInt &rParam, const Bool useLimitedPrefixLength, const Int maxLog2TrDynamicRange );
 #endif
 private:
+  Int                 m_tracePOC;
   TComInputBitstream* m_pcBitstream;
   TDecBinIf*        m_pcTDecBinIf;
 

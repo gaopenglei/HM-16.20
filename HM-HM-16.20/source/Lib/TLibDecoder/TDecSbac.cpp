@@ -61,7 +61,8 @@
 
 TDecSbac::TDecSbac()
 // new structure here
-: m_pcBitstream                              ( 0 )
+: m_tracePOC                                 ( -1 )
+, m_pcBitstream                              ( 0 )
 , m_pcTDecBinIf                              ( NULL )
 , m_numContextModels                         ( 0 )
 , m_cCUSplitFlagSCModel                      ( 1,             1,                      NUM_SPLIT_FLAG_CTX                   , m_contextModels + m_numContextModels, m_numContextModels)
@@ -1605,6 +1606,28 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
         }
       }
     }
+  }
+
+  // Observe the decoded coefficients before the CU buffers are reused. No extra CABAC reads.
+  if (m_tracePOC >= 0 && compID == COMPONENT_Y && pcCU->getSlice()->getPOC() == m_tracePOC)
+  {
+    const UInt raster = g_auiZscanToRaster[uiAbsPartIdx];
+    const UInt x = pcCU->getCUPelX() + g_auiRasterToPelX[raster];
+    const UInt y = pcCU->getCUPelY() + g_auiRasterToPelY[raster];
+    const UInt trDepth = rTu.GetTransformDepthRel();
+    UInt nonzero = 0;
+    for (UInt k = 0; k < uiWidth * uiHeight; k++)
+    {
+      nonzero += (pcCoef[k] != 0);
+    }
+    fprintf(stderr, "HMTRACE tu poc=%d ctu=%u z=%u x=%u y=%u w=%u h=%u cuDepth=%u cuWidth=%u"
+                    " part=%d intra=%d trDepth=%u cbf=%d qp=%d scan=%d lastX=%u lastY=%u"
+                    " nonzero=%u skipTransform=%d bypass=%d\n",
+            m_tracePOC, pcCU->getCtuRsAddr(), uiAbsPartIdx, x, y, uiWidth, uiHeight,
+            rTu.getCUDepth(), UInt(pcCU->getWidth(uiAbsPartIdx)), Int(pcCU->getPartitionSize(uiAbsPartIdx)),
+            Int(pcCU->isIntra(uiAbsPartIdx)), trDepth, Int(pcCU->getCbf(uiAbsPartIdx, compID, trDepth)),
+            Int(pcCU->getQP(uiAbsPartIdx)), Int(codingParameters.scanType), uiPosLastX, uiPosLastY,
+            nonzero, Int(pcCU->getTransformSkip(uiAbsPartIdx, compID)), Int(pcCU->getCUTransquantBypass(uiAbsPartIdx)));
   }
 
 #if ENVIRONMENT_VARIABLE_DEBUG_AND_TEST

@@ -110,6 +110,7 @@ Void TAppDecTop::decode()
   // create & initialize internal classes
   xCreateDecLib();
   xInitDecLib  ();
+  m_cTDecTop.setTracePOC(m_tracePOC);
   m_iPOCLastDisplay += m_iSkipFrame;      // set the last displayed POC correctly for skip forward.
 
   // clear contents of colour-remap-information-SEI output file
@@ -453,13 +454,17 @@ Void TAppDecTop::xWriteOutput( TComList<TComPic*>* pcListPic, UInt tId )
           const Window &conf    = pcPic->getConformanceWindow();
           const Window  defDisp = m_respectDefDispWindow ? pcPic->getDefDisplayWindow() : Window();
 
-          m_cTVideoIOYuvReconFile.write( pcPic->getPicYuvRec(),
-                                         m_outputColourSpaceConvert,
-                                         conf.getWindowLeftOffset() + defDisp.getWindowLeftOffset(),
-                                         conf.getWindowRightOffset() + defDisp.getWindowRightOffset(),
-                                         conf.getWindowTopOffset() + defDisp.getWindowTopOffset(),
-                                         conf.getWindowBottomOffset() + defDisp.getWindowBottomOffset(),
-                                         NUM_CHROMA_FORMAT, m_bClipOutputVideoToRec709Range  );
+          const Bool written = m_cTVideoIOYuvReconFile.write( pcPic->getPicYuvRec(),
+                                                              m_outputColourSpaceConvert,
+                                                              conf.getWindowLeftOffset() + defDisp.getWindowLeftOffset(),
+                                                              conf.getWindowRightOffset() + defDisp.getWindowRightOffset(),
+                                                              conf.getWindowTopOffset() + defDisp.getWindowTopOffset(),
+                                                              conf.getWindowBottomOffset() + defDisp.getWindowBottomOffset(),
+                                                              NUM_CHROMA_FORMAT, m_bClipOutputVideoToRec709Range  );
+          if (m_tracePOC >= 0)
+          {
+            fprintf(stderr, "HMTRACE write poc=%d function=xWriteOutput ok=%d\n", pcPic->getPOC(), Int(written));
+          }
         }
 
         if (!m_colourRemapSEIFileName.empty())
@@ -576,13 +581,17 @@ Void TAppDecTop::xFlushOutput( TComList<TComPic*>* pcListPic )
           const Window &conf    = pcPic->getConformanceWindow();
           const Window  defDisp = m_respectDefDispWindow ? pcPic->getDefDisplayWindow() : Window();
 
-          m_cTVideoIOYuvReconFile.write( pcPic->getPicYuvRec(),
-                                         m_outputColourSpaceConvert,
-                                         conf.getWindowLeftOffset() + defDisp.getWindowLeftOffset(),
-                                         conf.getWindowRightOffset() + defDisp.getWindowRightOffset(),
-                                         conf.getWindowTopOffset() + defDisp.getWindowTopOffset(),
-                                         conf.getWindowBottomOffset() + defDisp.getWindowBottomOffset(),
-                                         NUM_CHROMA_FORMAT, m_bClipOutputVideoToRec709Range );
+          const Bool written = m_cTVideoIOYuvReconFile.write( pcPic->getPicYuvRec(),
+                                                              m_outputColourSpaceConvert,
+                                                              conf.getWindowLeftOffset() + defDisp.getWindowLeftOffset(),
+                                                              conf.getWindowRightOffset() + defDisp.getWindowRightOffset(),
+                                                              conf.getWindowTopOffset() + defDisp.getWindowTopOffset(),
+                                                              conf.getWindowBottomOffset() + defDisp.getWindowBottomOffset(),
+                                                              NUM_CHROMA_FORMAT, m_bClipOutputVideoToRec709Range );
+          if (m_tracePOC >= 0)
+          {
+            fprintf(stderr, "HMTRACE write poc=%d function=xFlushOutput ok=%d\n", pcPic->getPOC(), Int(written));
+          }
         }
 
         if (!m_colourRemapSEIFileName.empty())

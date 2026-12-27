@@ -126,6 +126,7 @@ public:
   Void  create  ();
   Void  destroy ();
 
+  Void setTracePOC(Int poc) { m_cSbacDecoder.setTracePOC(poc); }
   Void setDecodedPictureHashSEIEnabled(Int enabled) { m_cGopDecoder.setDecodedPictureHashSEIEnabled(enabled); }
 #if MCTS_ENC_CHECK
   Void setTMctsCheckEnabled(Bool enabled) { m_tmctsCheckEnabled = enabled; }

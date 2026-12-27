@@ -232,6 +232,10 @@ Void TDecTop::executeLoopFilters(Int& poc, TComList<TComPic*>*& rpcListPic)
 
   TComSlice::sortPicList( m_cListPic ); // sorting for application output
   poc                 = pcPic->getSlice(m_uiSliceIdx-1)->getPOC();
+  if (m_cSbacDecoder.traceEnabled())
+  {
+    fprintf(stderr, "HMTRACE filtered poc=%d\n", poc);
+  }
   rpcListPic          = &m_cListPic;
   m_cCuDecoder.destroy();
   m_bFirstSliceInPicture  = true;
