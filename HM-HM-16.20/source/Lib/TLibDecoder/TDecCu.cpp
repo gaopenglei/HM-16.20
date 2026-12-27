@@ -397,6 +397,11 @@ Void TDecCu::xDecompressCU( TComDataCU* pCtu, UInt uiAbsPartIdx,  UInt uiDepth )
   m_ppcYuvResi[uiDepth]->clear();
 
   m_ppcCU[uiDepth]->copySubCU( pCtu, uiAbsPartIdx );
+  if (m_traceRegion.enabled() && pCtu->getSlice()->getPOC() == m_traceRegion.poc)
+  {
+    xTracePartitions(m_ppcCU[uiDepth]);
+  }
+
 
   switch( m_ppcCU[uiDepth]->getPredictionMode(0) )
   {
@@ -428,6 +433,52 @@ Void TDecCu::xDecompressCU( TComDataCU* pCtu, UInt uiAbsPartIdx,  UInt uiDepth )
   }
 
   xCopyToPic( m_ppcCU[uiDepth], pcPic, uiAbsPartIdx, uiDepth );
+}
+
+// PU boundaries come from the leaf CU, independently of the coefficient parser.
+Void TDecCu::xTracePartitions(TComDataCU *cu)
+{
+  const TDecTraceRegion &r = m_traceRegion;
+  const ChromaFormat format = cu->getPic()->getChromaFormat();
+  if (UInt(r.comp) >= getNumberValidComponents(format))
+  {
+    return;
+  }
+  const UInt sx = getComponentScaleX(r.comp, format);
+  const UInt sy = getComponentScaleY(r.comp, format);
+  const UInt base = g_auiZscanToRaster[cu->getZorderIdxInCtu()];
+  for (UInt i = 0; i < cu->getNumPartitions(); i++)
+  {
+    UInt addr;
+    Int w, h;
+    cu->getPartIndexAndSize(i, addr, w, h);
+    const UInt raster = g_auiZscanToRaster[cu->getZorderIdxInCtu() + addr];
+    const UInt x = (cu->getCUPelX() + g_auiRasterToPelX[raster] - g_auiRasterToPelX[base]) >> sx;
+    const UInt y = (cu->getCUPelY() + g_auiRasterToPelY[raster] - g_auiRasterToPelY[base]) >> sy;
+    if (!r.intersects(x, y, w >> sx, h >> sy))
+    {
+      continue;
+    }
+    const Bool intra = cu->isIntra(addr);
+    const UInt dir = intra ? 0 : cu->getInterDir(addr);
+    fprintf(stderr, "HMS01 pu poc=%d ctu=%u cuZ=%u cuX=%u cuY=%u cuW=%u cuH=%u depth=%u part=%d pu=%u"
+                    " x=%u y=%u w=%d h=%d intra=%d skip=%d merge=%d dir=%u\n",
+            r.poc, cu->getCtuRsAddr(), cu->getZorderIdxInCtu(), cu->getCUPelX(), cu->getCUPelY(),
+            UInt(cu->getWidth(0)), UInt(cu->getHeight(0)), UInt(cu->getDepth(0)), Int(cu->getPartitionSize(0)),
+            i, x, y, w >> sx, h >> sy, Int(intra), Int(cu->isSkipped(addr)), intra ? -1 : Int(cu->getMergeFlag(addr)), dir);
+    for (Int l = 0; l < 2; l++)
+    {
+      if (dir & (1 << l))
+      {
+        const RefPicList list = RefPicList(l);
+        const TComCUMvField *field = cu->getCUMvField(list);
+        const Int idx = field->getRefIdx(addr);
+        const TComMv &mv = field->getMv(addr);
+        fprintf(stderr, "HMS01 motion list=%d idx=%d poc=%d mvX=%d mvY=%d\n",
+                l, idx, cu->getSlice()->getRefPOC(list, idx), mv.getHor(), mv.getVer());
+      }
+    }
+  }
 }
 
 Void TDecCu::xReconInter( TComDataCU* pcCU, UInt uiDepth )

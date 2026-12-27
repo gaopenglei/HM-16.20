@@ -41,6 +41,7 @@
 #include <fcntl.h>
 #include <assert.h>
 
+#include <sstream>
 #include "TAppDecTop.h"
 #include "TLibDecoder/AnnexBread.h"
 #include "TLibDecoder/NALread.h"
@@ -111,6 +112,28 @@ Void TAppDecTop::decode()
   xCreateDecLib();
   xInitDecLib  ();
   m_cTDecTop.setTracePOC(m_tracePOC);
+  if (!m_traceRegion.empty())
+  {
+    TDecTraceRegion region;
+    region.poc = m_tracePOC;
+    std::istringstream input(m_traceRegion);
+    std::string component;
+    std::getline(input, component, ',');
+    char c1, c2, c3;
+    if (region.poc < 0 || m_traceRegion.find('-') != std::string::npos ||
+        (component != "Y" && component != "Cb" && component != "Cr") ||
+        !(input >> region.x >> c1 >> region.y >> c2 >> region.w >> c3 >> region.h) ||
+        c1 != ',' || c2 != ',' || c3 != ',' || !input.eof() || region.w == 0 || region.h == 0 ||
+        region.x > 65535 || region.y > 65535 || region.w > 65535 || region.h > 65535)
+    {
+      fprintf(stderr, "TraceRegion requires --TracePOC=N and Y|Cb|Cr,x,y,width,height with positive dimensions\n");
+      exit(EXIT_FAILURE);
+    }
+    region.comp = component == "Y" ? COMPONENT_Y : component == "Cb" ? COMPONENT_Cb : COMPONENT_Cr;
+    m_cTDecTop.setTraceRegion(region);
+    fprintf(stderr, "HMS01 region poc=%d component=%s x=%u y=%u w=%u h=%u\n",
+            region.poc, component.c_str(), region.x, region.y, region.w, region.h);
+  }
   m_iPOCLastDisplay += m_iSkipFrame;      // set the last displayed POC correctly for skip forward.
 
   // clear contents of colour-remap-information-SEI output file
@@ -140,6 +163,8 @@ Void TAppDecTop::decode()
 #else
     streampos location = bitstreamFile.tellg();
 #endif
+    // Exclude the Annex B reader's lookahead, including on a repeated first slice.
+    const streamoff traceStart = m_traceRegion.empty() ? 0 : streamoff(bitstreamFile.tellg()) - bytestream.GetNumBufferedBytes();
     AnnexBStats stats = AnnexBStats();
 
     InputNALUnit nalu;
@@ -159,6 +184,11 @@ Void TAppDecTop::decode()
     else
     {
       read(nalu);
+      if (!m_traceRegion.empty())
+      {
+        const streamoff header = traceStart + stats.m_numLeadingZero8BitsBytes + stats.m_numZeroByteBytes + stats.m_numStartCodePrefixBytes;
+        fprintf(stderr, "HMS01 nal offset=%lld type=%d tid=%u\n", (long long)header, Int(nalu.m_nalUnitType), UInt(nalu.m_temporalId));
+      }
       if( (m_iMaxTemporalLayer >= 0 && nalu.m_temporalId > m_iMaxTemporalLayer) || !isNaluWithinTargetDecLayerIdSet(&nalu)  )
       {
         bNewPicture = false;

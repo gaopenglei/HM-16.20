@@ -529,6 +529,7 @@ Bool TDecTop::xDecodeSlice(InputNALUnit &nalu, Int &iSkipFrame, Int iPOCLastDisp
   const UInt64 originalSymbolCount = g_nSymbolCounter;
 #endif
 
+  const Int tracePrevious = m_prevTid0POC;
   m_cEntropyDecoder.decodeSliceHeader (m_apcSlicePilot, &m_parameterSetManager, m_prevTid0POC);
 
   // set POC for dependent slices in skipped pictures
@@ -597,6 +598,12 @@ Bool TDecTop::xDecodeSlice(InputNALUnit &nalu, Int &iSkipFrame, Int iPOCLastDisp
     Int iMaxPOClsb = 1 << sps->getBitsForPOC();
     m_apcSlicePilot->setPOC( m_apcSlicePilot->getPOC() & (iMaxPOClsb - 1) );
     xUpdatePreviousTid0POC(m_apcSlicePilot);
+  }
+
+  if (m_cSbacDecoder.traceRegion().enabled())
+  {
+    fprintf(stderr, "HMS01 header poc=%d previous=%d next=%d noRasl=%d\n",
+            m_apcSlicePilot->getPOC(), tracePrevious, m_prevTid0POC, Int(m_apcSlicePilot->getNoRaslOutputFlag()));
   }
 
   // Skip pictures due to random access
@@ -768,6 +775,38 @@ Bool TDecTop::xDecodeSlice(InputNALUnit &nalu, Int &iSkipFrame, Int iPOCLastDisp
     };
     m_cTrQuant.setFlatScalingList(maxLog2TrDynamicRange, pcSlice->getSPS()->getBitDepths());
     m_cTrQuant.setUseScalingList(false);
+  }
+
+  if (m_cSbacDecoder.traceRegion().enabled())
+  {
+    const TComSPS *sps = pcSlice->getSPS();
+    fprintf(stderr, "HMS01 slice poc=%d slice=%u type=%d pps=%d sps=%d vps=%d bits=%u wp=%d wbp=%d\n",
+            pcSlice->getPOC(), m_uiSliceIdx, Int(pcSlice->getSliceType()), pcSlice->getPPSId(),
+            sps->getSPSId(), sps->getVPSId(), UInt(sps->getBitsForPOC()),
+            Int(pcSlice->getPPS()->getUseWP()), Int(pcSlice->getPPS()->getWPBiPred()));
+    const TComReferencePictureSet *rps = pcSlice->getRPS();
+    const Int count = rps->getNumberOfNegativePictures() + rps->getNumberOfPositivePictures();
+    for (Int i = 0; i < count; i++)
+    {
+      fprintf(stderr, "HMS01 shortRef delta=%d used=%d\n", rps->getDeltaPOC(i), rps->getUsed(i));
+    }
+    for (Int list = 0; list < 2; list++)
+    {
+      const RefPicList l = RefPicList(list);
+      for (Int i = 0; i < pcSlice->getNumRefIdx(l); i++)
+      {
+        fprintf(stderr, "HMS01 ref list=%d idx=%d poc=%d\n", list, i, pcSlice->getRefPOC(l, i));
+        if ((pcSlice->isInterP() && pcSlice->getPPS()->getUseWP()) ||
+            (pcSlice->isInterB() && pcSlice->getPPS()->getWPBiPred()))
+        {
+          WPScalingParam *wp;
+          pcSlice->getWpScaling(l, i, wp);
+          fprintf(stderr, "HMS01 weight list=%d idx=%d present=%d denom=%u weight=%d offset=%d\n",
+                  list, i, Int(wp[COMPONENT_Y].bPresentFlag), UInt(wp[COMPONENT_Y].uiLog2WeightDenom),
+                  wp[COMPONENT_Y].iWeight, wp[COMPONENT_Y].iOffset);
+        }
+      }
+    }
   }
 
   //  Decode a picture

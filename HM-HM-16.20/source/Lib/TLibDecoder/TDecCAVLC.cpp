@@ -90,7 +90,22 @@ Void  xTraceSliceHeader()
 // Constructor / destructor / create / destroy
 // ====================================================================================================================
 
-TDecCavlc::TDecCavlc()
+// RBSP payload coordinates exclude the two-byte NAL header. Do not read the stream again.
+UInt TDecCavlc::xPayloadBit() const
+{
+  return m_traceFields ? UInt(m_pcBitstream->getFifo().size()) * 8 - m_pcBitstream->getNumBitsLeft() - 16 : 0;
+}
+
+Void TDecCavlc::xTraceField(const char *name, UInt start, Int value, Int list, Int ref) const
+{
+  if (m_traceFields)
+  {
+    fprintf(stderr, "HMS01 field name=%s start=%u end=%u value=%d list=%d ref=%d\n",
+            name, start, xPayloadBit(), value, list, ref);
+  }
+}
+
+TDecCavlc::TDecCavlc() : m_traceFields(false)
 {
 }
 
@@ -700,7 +715,9 @@ Void TDecCavlc::parseSPS(TComSPS* pcSPS)
   pcSPS->setQpBDOffset(CHANNEL_TYPE_CHROMA,  (Int) (6*uiCode) );
 #endif
 
+  const UInt traceMinus4Start = xPayloadBit();
   READ_UVLC_CHK( uiCode,    "log2_max_pic_order_cnt_lsb_minus4", 0, 12 );   pcSPS->setBitsForPOC( 4 + uiCode );
+  xTraceField("log2_max_pic_order_cnt_lsb_minus4", traceMinus4Start, uiCode);
 
   UInt subLayerOrderingInfoPresentFlag;
   READ_FLAG(subLayerOrderingInfoPresentFlag, "sps_sub_layer_ordering_info_present_flag");
@@ -1009,7 +1026,9 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
     READ_FLAG( uiCode, "no_output_of_prior_pics_flag" );  //ignored -- updated already
     pcSlice->setNoOutputPriorPicsFlag(uiCode ? true : false);
   }
+  const UInt traceIdStart = xPayloadBit();
   READ_UVLC (    uiCode, "slice_pic_parameter_set_id" );  pcSlice->setPPSId(uiCode);
+  xTraceField("slice_pic_parameter_set_id", traceIdStart, uiCode);
   pps = parameterSetManager->getPPS(uiCode);
   //!KS: need to add error handling code here, if PPS is not available
   assert(pps!=0);
@@ -1081,7 +1100,9 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
     }
     else
     {
+      const UInt traceLsbStart = xPayloadBit();
       READ_CODE(sps->getBitsForPOC(), uiCode, "slice_pic_order_cnt_lsb");
+      xTraceField("slice_pic_order_cnt_lsb", traceLsbStart, uiCode);
       Int iPOClsb = uiCode;
       Int iPrevPOC = prevTid0POC;
       Int iMaxPOClsb = 1<< sps->getBitsForPOC();
@@ -1877,7 +1898,9 @@ Void TDecCavlc::xParsePredWeightTable( TComSlice* pcSlice, const TComSPS *sps )
 
   Int iDeltaDenom;
   // decode delta_luma_log2_weight_denom :
+  const UInt traceDenomStart = xPayloadBit();
   READ_UVLC( uiLog2WeightDenomLuma, "luma_log2_weight_denom" );
+  xTraceField("luma_log2_weight_denom", traceDenomStart, uiLog2WeightDenomLuma);
   assert( uiLog2WeightDenomLuma <= 7 );
   if( bChroma )
   {
@@ -1925,11 +1948,15 @@ Void TDecCavlc::xParsePredWeightTable( TComSlice* pcSlice, const TComSPS *sps )
       if ( wp[COMPONENT_Y].bPresentFlag )
       {
         Int iDeltaWeight;
+        const UInt traceWeightStart = xPayloadBit();
         READ_SVLC( iDeltaWeight, iNumRef==0?"delta_luma_weight_l0[i]":"delta_luma_weight_l1[i]" );
+        xTraceField("delta_luma_weight", traceWeightStart, iDeltaWeight, iNumRef, iRefIdx);
         assert( iDeltaWeight >= -128 );
         assert( iDeltaWeight <=  127 );
         wp[COMPONENT_Y].iWeight = (iDeltaWeight + (1<<wp[COMPONENT_Y].uiLog2WeightDenom));
+        const UInt traceOffsetStart = xPayloadBit();
         READ_SVLC( wp[COMPONENT_Y].iOffset, iNumRef==0?"luma_offset_l0[i]":"luma_offset_l1[i]" );
+        xTraceField("luma_offset", traceOffsetStart, wp[COMPONENT_Y].iOffset, iNumRef, iRefIdx);
         Int range=sps->getSpsRangeExtension().getHighPrecisionOffsetsEnabledFlag() ? (1<<sps->getBitDepth(CHANNEL_TYPE_LUMA))/2 : 128;
         assert( wp[0].iOffset >= -range );
         assert( wp[0].iOffset <   range );

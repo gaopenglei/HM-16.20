@@ -132,6 +132,34 @@ Void TDecGop::decompressSlice(TComInputBitstream* pcBitstream, TComPic* pcPic)
   m_dDecTime += (Double)(clock()-iBeforeTime) / CLOCKS_PER_SEC;
 }
 
+// Capture four neighbouring samples on each side for the selected filter boundary.
+static Void traceWindow(const TDecTraceRegion &r, TComPic *pic, const char *stage)
+{
+  if (!r.enabled() || pic->getPOC() != r.poc)
+  {
+    return;
+  }
+  const TComPicYuv *yuv = pic->getPicYuvRec();
+  if (UInt(r.comp) >= yuv->getNumberValidComponents())
+  {
+    return;
+  }
+  const Int x0 = std::max(0, Int(r.x)-4), y0 = std::max(0, Int(r.y)-4);
+  const Int x1 = std::min(yuv->getWidth(r.comp), Int(r.x+r.w)+4);
+  const Int y1 = std::min(yuv->getHeight(r.comp), Int(r.y+r.h)+4);
+  const Int stride = yuv->getStride(r.comp);
+  for (Int y = y0; y < y1 && x0 < x1; y++)
+  {
+    const Pel *row = yuv->getAddr(r.comp) + y * stride;
+    fprintf(stderr, "HMS01 window stage=%s poc=%d x=%d y=%d stride=%d samples=", stage, r.poc, x0, y, stride);
+    for (Int x = x0; x < x1; x++)
+    {
+      fprintf(stderr, "%s%d", x == x0 ? "" : ",", Int(row[x]));
+    }
+    fprintf(stderr, "\n");
+  }
+}
+
 Void TDecGop::filterPicture(TComPic* pcPic)
 {
   TComSlice*  pcSlice = pcPic->getSlice(pcPic->getCurrSliceIdx());
@@ -142,7 +170,9 @@ Void TDecGop::filterPicture(TComPic* pcPic)
   // deblocking filter
   Bool bLFCrossTileBoundary = pcSlice->getPPS()->getLoopFilterAcrossTilesEnabledFlag();
   m_pcLoopFilter->setCfg(bLFCrossTileBoundary);
+  traceWindow(m_pcSbacDecoder->traceRegion(), pcPic, "S09");
   m_pcLoopFilter->loopFilterPic( pcPic );
+  traceWindow(m_pcSbacDecoder->traceRegion(), pcPic, "S10");
 
   if( pcSlice->getSPS()->getUseSAO() )
   {
@@ -151,6 +181,7 @@ Void TDecGop::filterPicture(TComPic* pcPic)
     m_pcSAO->PCMLFDisableProcess(pcPic);
   }
 
+  traceWindow(m_pcSbacDecoder->traceRegion(), pcPic, "S11");
   pcPic->compressMotion();
   TChar c = (pcSlice->isIntra() ? 'I' : pcSlice->isInterP() ? 'P' : 'B');
   if (!pcSlice->isReferenced())

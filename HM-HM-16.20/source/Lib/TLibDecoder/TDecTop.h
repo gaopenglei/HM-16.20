@@ -126,6 +126,12 @@ public:
   Void  create  ();
   Void  destroy ();
 
+  Void setTraceRegion(const TDecTraceRegion &region)
+  {
+    m_cSbacDecoder.setTraceRegion(region);
+    m_cCuDecoder.setTraceRegion(region);
+    m_cCavlcDecoder.setTraceFields(region.enabled());
+  }
   Void setTracePOC(Int poc) { m_cSbacDecoder.setTracePOC(poc); }
   Void setDecodedPictureHashSEIEnabled(Int enabled) { m_cGopDecoder.setDecodedPictureHashSEIEnabled(enabled); }
 #if MCTS_ENC_CHECK

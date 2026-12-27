@@ -56,10 +56,15 @@
 class TDecCavlc : public SyntaxElementParser, public TDecEntropyIf
 {
 public:
+  Void setTraceFields(Bool enabled) { m_traceFields = enabled; }
   TDecCavlc();
   virtual ~TDecCavlc();
 
 protected:
+
+  Bool m_traceFields;
+  UInt xPayloadBit() const;
+  Void xTraceField(const char *name, UInt start, Int value, Int list = -1, Int ref = -1) const;
 
   Void  parseShortTermRefPicSet            (TComSPS* pcSPS, TComReferencePictureSet* pcRPS, Int idx);
 

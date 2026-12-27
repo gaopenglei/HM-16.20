@@ -58,6 +58,20 @@ class TComPrediction;
 // Class definition
 // ====================================================================================================================
 
+// Native component coordinates, half-open. A zero width preserves the original POC-only trace.
+struct TDecTraceRegion
+{
+  Int poc;
+  ComponentID comp;
+  UInt x, y, w, h;
+  TDecTraceRegion() : poc(-1), comp(COMPONENT_Y), x(0), y(0), w(0), h(0) {}
+  Bool enabled() const { return poc >= 0 && w != 0; }
+  Bool intersects(UInt left, UInt top, UInt width, UInt height) const
+  {
+    return left < x+w && top < y+h && x < left+width && y < top+height;
+  }
+};
+
 /// entropy decoder pure class
 class TDecEntropyIf
 {

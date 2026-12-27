@@ -66,6 +66,8 @@ public:
   TDecSbac();
   virtual ~TDecSbac();
 
+  Void setTraceRegion(const TDecTraceRegion &region) { m_traceRegion = region; }
+  const TDecTraceRegion &traceRegion() const { return m_traceRegion; }
   Bool  traceEnabled              () const            { return m_tracePOC >= 0; }
   Void  setTracePOC               ( Int poc )         { m_tracePOC = poc; }
   Void  init                      ( TDecBinIf* p )    { m_pcTDecBinIf = p; }
@@ -106,6 +108,7 @@ private:
   Void  xReadCoefRemainExGolomb ( UInt &rSymbol, UInt &rParam, const Bool useLimitedPrefixLength, const Int maxLog2TrDynamicRange );
 #endif
 private:
+  TDecTraceRegion     m_traceRegion;
   Int                 m_tracePOC;
   TComInputBitstream* m_pcBitstream;
   TDecBinIf*        m_pcTDecBinIf;

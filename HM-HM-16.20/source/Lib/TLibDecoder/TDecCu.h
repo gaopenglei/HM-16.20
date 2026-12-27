@@ -57,6 +57,8 @@
 class TDecCu
 {
 private:
+  TDecTraceRegion     m_traceRegion;
+  Void                xTracePartitions(TComDataCU *cu);
   UInt                m_uiMaxDepth;       ///< max. number of depth
   TComYuv**           m_ppcYuvResi;       ///< array of residual buffer
   TComYuv**           m_ppcYuvReco;       ///< array of prediction & reconstruction buffer
@@ -88,6 +90,7 @@ public:
   Void  create                  ( UInt uiMaxDepth, UInt uiMaxWidth, UInt uiMaxHeight, ChromaFormat chromaFormatIDC );
 
   /// destroy internal buffers
+  Void  setTraceRegion(const TDecTraceRegion &region) { m_traceRegion = region; }
   Void  destroy                 ();
 
   /// decode Ctu information
