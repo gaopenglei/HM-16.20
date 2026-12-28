@@ -787,6 +787,17 @@ TDecCu::xIntraRecBlk(       TComYuv*    pcRecoYuv,
     }
 #endif
 
+    // Prediction aliases reconstruction. Observe the signed sum before this row is overwritten.
+    if (traceIntra)
+    {
+      fprintf(stderr, "HMRECON sum row=%u stride=%u samples=", uiY, uiStride);
+      for (UInt col = 0; col < uiWidth; ++col)
+      {
+        fprintf(stderr, "%s%d", col ? "," : "", Int(pPred[col]) + Int(pResi[col]));
+      }
+      fputc('\n', stderr);
+    }
+
     for( UInt uiX = 0; uiX < uiWidth; uiX++ )
     {
 #if DEBUG_STRING

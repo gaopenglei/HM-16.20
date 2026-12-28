@@ -179,10 +179,11 @@ static Void traceSaoParams(const TDecTraceRegion &r, TComPic *pic, const char *s
     fprintf(stderr, "HMLOOP sao stage=%s ctu=%u enabled=%d mode=%d type=%d start=%d scale=%u",
             stage, addr, Int(slice->getSaoEnabledFlag(CHANNEL_TYPE_LUMA)), Int(p.modeIdc), p.typeIdc, p.typeAuxInfo,
             slice->getPPS()->getPpsRangeExtension().getLog2SaoOffsetScale(CHANNEL_TYPE_LUMA));
-    if (p.modeIdc == SAO_MODE_NEW && p.typeIdc == SAO_TYPE_BO)
+    if (p.modeIdc == SAO_MODE_NEW)
     {
       fprintf(stderr, " offsets=");
-      for (Int k = 0; k < NUM_SAO_BO_CLASSES; ++k)
+      const Int classes = p.typeIdc == SAO_TYPE_BO ? Int(NUM_SAO_BO_CLASSES) : Int(NUM_SAO_EO_CLASSES);
+      for (Int k = 0; k < classes; ++k)
       {
         fprintf(stderr, "%s%d", k ? "," : "", p.offset[k]);
       }
