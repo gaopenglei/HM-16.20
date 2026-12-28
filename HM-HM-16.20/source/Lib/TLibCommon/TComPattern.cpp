@@ -116,7 +116,7 @@ Void TComPattern::setTileBorders(Int tileLeftTopPelPosX, Int tileLeftTopPelPosY,
 
 
 // TODO: move this function to TComPrediction.cpp.
-Void TComPrediction::initIntraPatternChType( TComTU &rTu, const ComponentID compID, const Bool bFilterRefSamples DEBUG_STRING_FN_DECLARE(sDebug))
+Void TComPrediction::initIntraPatternChType( TComTU &rTu, const ComponentID compID, const Bool bFilterRefSamples DEBUG_STRING_FN_DECLARE(sDebug), Bool traceIntra)
 {
   const ChannelType chType    = toChannelType(compID);
 
@@ -167,6 +167,34 @@ Void TComPrediction::initIntraPatternChType( TComTU &rTu, const ComponentID comp
   {
     Pel *piIntraTemp   = m_piYuvExt[compID][PRED_BUF_UNFILTERED];
     Pel *piRoiOrigin = pcCU->getPic()->getPicYuvRec()->getAddr(compID, pcCU->getCtuRsAddr(), pcCU->getZorderIdxInCtu()+uiZorderIdxInPart);
+    if (traceIntra)
+    {
+      // Follow the availability units from below-left to above-right. Never
+      // dereference a position until its flag has been checked.
+      fprintf(stderr, "HMS08 raw stride=%d unitW=%d unitH=%d filter=%d disabled=%d strongEnabled=%d flags=",
+              iPicStride, iUnitWidth, iUnitHeight, Int(bFilterRefSamples),
+              Int(sps.getSpsRangeExtension().getIntraSmoothingDisabledFlag()), Int(sps.getUseStrongIntraSmoothing()));
+      for (Int k = 0; k <= iLeftUnits+iAboveUnits; ++k)
+      {
+        fprintf(stderr, "%d", Int(bNeighborFlags[k]));
+      }
+      fprintf(stderr, " samples=");
+      for (Int j = -Int(uiTuHeight2); j <= Int(uiTuWidth2); ++j)
+      {
+        const Int unit = iLeftUnits + (j < 0 ? -1-(-j-1)/iUnitHeight : (j > 0 ? 1+(j-1)/iUnitWidth : 0));
+        const Int offset = j < 0 ? (-j-1)*iPicStride-1 : j-1-iPicStride;
+        if (j != -Int(uiTuHeight2)) fputc(',', stderr);
+        if (bNeighborFlags[unit])
+        {
+          fprintf(stderr, "%d", Int(piRoiOrigin[offset]));
+        }
+        else
+        {
+          fputc('X', stderr);
+        }
+      }
+      fputc('\n', stderr);
+    }
 #if O0043_BEST_EFFORT_DECODING
     const Int  bitDepthForChannelInStream = sps.getStreamBitDepth(chType);
     fillReferenceSamples (bitDepthForChannelInStream, bitDepthForChannelInStream - bitDepthForChannel,
@@ -228,6 +256,10 @@ Void TComPrediction::initIntraPatternChType( TComTU &rTu, const ComponentID comp
         }
       }
 
+      if (traceIntra)
+      {
+        fprintf(stderr, "HMS08 smooth strong=%d\n", Int(useStrongIntraSmoothing));
+      }
       *piDestPtr = *piSrcPtr; // bottom left is not filtered
       piDestPtr -= stride;
       piSrcPtr  -= stride;

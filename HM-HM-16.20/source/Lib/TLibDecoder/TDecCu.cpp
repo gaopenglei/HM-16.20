@@ -611,6 +611,26 @@ TDecCu::xIntraRecBlk(       TComYuv*    pcRecoYuv,
   const UInt uiChCodedMode = (uiChPredMode==DM_CHROMA_IDX && !bIsLuma) ? pcCU->getIntraDir(CHANNEL_TYPE_LUMA, getChromasCorrespondingPULumaIdx(uiAbsPartIdx, chFmt, partsPerMinCU)) : uiChPredMode;
   const UInt uiChFinalMode = ((chFmt == CHROMA_422)       && !bIsLuma) ? g_chroma422IntraAngleMappingTable[uiChCodedMode] : uiChCodedMode;
 
+  Bool traceIntra = false;
+  // Associate the mode with the actual prediction call, including zero-CBF TUs.
+  if (m_traceRegion.enabled() && m_traceRegion.comp == COMPONENT_Y &&
+      pcCU->getSlice()->getPOC() == m_traceRegion.poc && pcCU->getSlice()->isIntra())
+  {
+    const UInt sx = getComponentScaleX(compID, chFmt);
+    const UInt sy = getComponentScaleY(compID, chFmt);
+    const UInt x = (pcCU->getCUPelX() >> sx) + tuRect.x0;
+    const UInt y = (pcCU->getCUPelY() >> sy) + tuRect.y0;
+    if (m_traceRegion.intersects(x << sx, y << sy, uiWidth << sx, uiHeight << sy))
+    {
+      traceIntra = bIsLuma;
+      const UInt cuZ = pcCU->getZorderIdxInCtu();
+      const UInt lumaIdx = bIsLuma ? uiAbsPartIdx : getChromasCorrespondingPULumaIdx(uiAbsPartIdx, chFmt, partsPerMinCU);
+      fprintf(stderr, "HMS01 intraCall poc=%d ctu=%u cuZ=%u z=%u lumaZ=%u comp=%d x=%u y=%u w=%u h=%u stored=%u mode=%u\n",
+              m_traceRegion.poc, pcCU->getCtuRsAddr(), cuZ, cuZ + uiAbsPartIdx, cuZ + lumaIdx,
+              Int(compID), x, y, uiWidth, uiHeight, uiChPredMode, uiChFinalMode);
+    }
+  }
+
   //===== init availability pattern =====
   const Bool bUseFilteredPredictions=TComPrediction::filteringIntraReferenceSamples(compID, uiChFinalMode, uiWidth, uiHeight, chFmt, pcCU->getSlice()->getSPS()->getSpsRangeExtension().getIntraSmoothingDisabledFlag());
 
@@ -619,12 +639,39 @@ TDecCu::xIntraRecBlk(       TComYuv*    pcRecoYuv,
 #endif
 
   DEBUG_STRING_NEW(sTemp)
-  m_pcPrediction->initIntraPatternChType( rTu, compID, bUseFilteredPredictions  DEBUG_STRING_PASS_INTO(sTemp) );
+  m_pcPrediction->initIntraPatternChType( rTu, compID, bUseFilteredPredictions  DEBUG_STRING_PASS_INTO(sTemp), traceIntra );
+  if (traceIntra)
+  {
+    const Int stride = 2*Int(uiWidth)+1;
+    for (Int i = 0; i < 2; ++i)
+    {
+      const Pel *ref = m_pcPrediction->getPredictorPtr(compID, i && bUseFilteredPredictions);
+      fprintf(stderr, "HMS08 %s stride=%d samples=", i ? "selected" : "filled", stride);
+      for (Int k = -2*Int(uiHeight); k <= 2*Int(uiWidth); ++k)
+      {
+        fprintf(stderr, "%s%d", k == -2*Int(uiHeight) ? "" : ",", Int(ref[k < 0 ? -k*stride : k]));
+      }
+      fputc('\n', stderr);
+    }
+  }
 
 
   //===== get prediction signal =====
 
-  m_pcPrediction->predIntraAng( compID,   uiChFinalMode, 0 /* Decoder does not have an original image */, 0, piPred, uiStride, rTu, bUseFilteredPredictions );
+  m_pcPrediction->predIntraAng( compID,   uiChFinalMode, 0 /* Decoder does not have an original image */, 0, piPred, uiStride, rTu, bUseFilteredPredictions, false, traceIntra );
+  // Prediction aliases reconstruction. Capture the valid rectangle before addition.
+  if (traceIntra)
+  {
+    for (UInt row = 0; row < uiHeight; ++row)
+    {
+      fprintf(stderr, "HMS08 pred row=%u stride=%u samples=", row, uiStride);
+      for (UInt col = 0; col < uiWidth; ++col)
+      {
+        fprintf(stderr, "%s%d", col ? "," : "", Int(piPred[row*uiStride+col]));
+      }
+      fputc('\n', stderr);
+    }
+  }
 
 #if DEBUG_STRING
   ss << sTemp;
@@ -750,6 +797,15 @@ TDecCu::xIntraRecBlk(       TComYuv*    pcRecoYuv,
       ss << "\n";
     }
 #endif
+    if (traceIntra)
+    {
+      fprintf(stderr, "HMS08 written row=%u stride=%u samples=", uiY, uiRecIPredStride);
+      for (UInt col = 0; col < uiWidth; ++col)
+      {
+        fprintf(stderr, "%s%d", col ? "," : "", Int(pRecIPred[col]));
+      }
+      fputc('\n', stderr);
+    }
     pPred     += uiStride;
     pResi     += uiStride;
     pReco     += uiStride;

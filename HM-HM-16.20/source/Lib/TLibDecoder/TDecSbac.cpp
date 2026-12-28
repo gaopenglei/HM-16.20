@@ -636,6 +636,32 @@ Void TDecSbac::parsePredMode( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth 
 }
 
 
+// Entropy parsing uses CTU-relative Z indices. Select PUs on the luma grid.
+static Bool traceIntraRegion(const TDecTraceRegion &r, const TComDataCU *cu, UInt z, UInt depth)
+{
+  if (!r.enabled() || r.comp != COMPONENT_Y || cu->getSlice()->getPOC() != r.poc || !cu->getSlice()->isIntra())
+  {
+    return false;
+  }
+  const UInt raster = g_auiZscanToRaster[z];
+  const TComSPS &sps = *cu->getSlice()->getSPS();
+  return r.intersects(cu->getCUPelX() + g_auiRasterToPelX[raster], cu->getCUPelY() + g_auiRasterToPelY[raster],
+                      sps.getMaxCUWidth() >> depth, sps.getMaxCUHeight() >> depth);
+}
+
+// Mirror the two read-only neighbour lookups before the current mode is written.
+// -1 denotes an unavailable or non-intra neighbour, before the DC fallback.
+static Void traceLumaCandidates(const TComDataCU *cu, UInt z, const Int *preds)
+{
+  UInt leftIdx = 0, aboveIdx = 0;
+  const TComDataCU *left = cu->getPULeft(leftIdx, z);
+  const TComDataCU *above = cu->getPUAbove(aboveIdx, z, true, true);
+  const Int a = left && left->isIntra(leftIdx) ? left->getIntraDir(CHANNEL_TYPE_LUMA, leftIdx) : -1;
+  const Int b = above && above->isIntra(aboveIdx) ? above->getIntraDir(CHANNEL_TYPE_LUMA, aboveIdx) : -1;
+  fprintf(stderr, "HMS01 intraCandidates poc=%d ctu=%u z=%u left=%d above=%d mpm=%d,%d,%d\n",
+          cu->getSlice()->getPOC(), cu->getCtuRsAddr(), z, a, b, preds[0], preds[1], preds[2]);
+}
+
 Void TDecSbac::parseIntraDirLumaAng  ( TComDataCU* pcCU, UInt absPartIdx, UInt depth )
 {
   PartSize mode = pcCU->getPartitionSize( absPartIdx );
@@ -654,11 +680,23 @@ Void TDecSbac::parseIntraDirLumaAng  ( TComDataCU* pcCU, UInt absPartIdx, UInt d
   {
     m_pcTDecBinIf->decodeBin( symbol, m_cCUIntraPredSCModel.get( 0, 0, 0) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
     mpmPred[j] = symbol;
+    const UInt z = absPartIdx + partOffset*j;
+    if (traceIntraRegion(m_traceRegion, pcCU, z, depth))
+    {
+      fprintf(stderr, "HMS01 intraFlag poc=%d ctu=%u z=%u cuZ=%u pu=%d prev_intra_luma_pred_flag=%u\n",
+              m_traceRegion.poc, pcCU->getCtuRsAddr(), z, absPartIdx, j, symbol);
+    }
   }
   for (j=0;j<partNum;j++)
   {
     Int preds[NUM_MOST_PROBABLE_MODES] = {-1, -1, -1};
     pcCU->getIntraDirPredictor(absPartIdx+partOffset*j, preds, COMPONENT_Y);
+    const UInt z = absPartIdx + partOffset*j;
+    const Bool traceMode = traceIntraRegion(m_traceRegion, pcCU, z, depth);
+    if (traceMode)
+    {
+      traceLumaCandidates(pcCU, z, preds);
+    }
     if (mpmPred[j])
     {
       m_pcTDecBinIf->decodeBinEP( symbol RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
@@ -693,6 +731,12 @@ Void TDecSbac::parseIntraDirLumaAng  ( TComDataCU* pcCU, UInt absPartIdx, UInt d
       }
     }
     pcCU->setIntraDirSubParts(CHANNEL_TYPE_LUMA, (UChar)intraPredMode, absPartIdx+partOffset*j, depth );
+    if (traceMode)
+    {
+      fprintf(stderr, "HMS01 intraLuma poc=%d ctu=%u z=%u %s=%u mode=%u\n",
+              m_traceRegion.poc, pcCU->getCtuRsAddr(), z, mpmPred[j] ? "mpm_idx" : "rem_intra_luma_pred_mode",
+              symbol, UInt(pcCU->getIntraDir(CHANNEL_TYPE_LUMA, z)));
+    }
   }
 }
 
@@ -705,6 +749,7 @@ Void TDecSbac::parseIntraDirChroma( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt ui
 #endif
 
   m_pcTDecBinIf->decodeBin( uiSymbol, m_cCUChromaPredSCModel.get( 0, 0, 0 ) RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
+  UInt chromaSyntax = 4; // derived mode
   if( uiSymbol == 0 )
   {
     uiSymbol = DM_CHROMA_IDX;
@@ -715,10 +760,16 @@ Void TDecSbac::parseIntraDirChroma( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt ui
     m_pcTDecBinIf->decodeBinsEP( uiIPredMode, 2 RExt__DECODER_DEBUG_BIT_STATISTICS_PASS_OPT_ARG(ctype) );
     UInt uiAllowedChromaDir[ NUM_CHROMA_MODE ];
     pcCU->getAllowedChromaDir( uiAbsPartIdx, uiAllowedChromaDir );
+    chromaSyntax = uiIPredMode;
     uiSymbol = uiAllowedChromaDir[ uiIPredMode ];
   }
 
   pcCU->setIntraDirSubParts( CHANNEL_TYPE_CHROMA, uiSymbol, uiAbsPartIdx, uiDepth );
+  if (traceIntraRegion(m_traceRegion, pcCU, uiAbsPartIdx, uiDepth))
+  {
+    fprintf(stderr, "HMS01 intraChroma poc=%d ctu=%u z=%u intra_chroma_pred_mode=%u stored=%u\n",
+            m_traceRegion.poc, pcCU->getCtuRsAddr(), uiAbsPartIdx, chromaSyntax, uiSymbol);
+  }
 }
 
 

@@ -230,7 +230,7 @@ Void TComPrediction::xPredIntraAng(       Int bitDepth,
                                     const Pel* pSrc,     Int srcStride,
                                           Pel* pTrueDst, Int dstStrideTrue,
                                           UInt uiWidth, UInt uiHeight, ChannelType channelType,
-                                          UInt dirMode, const Bool bEnableEdgeFilters
+                                          UInt dirMode, const Bool bEnableEdgeFilters, Bool traceIntra
                                   )
 {
   Int width=Int(uiWidth);
@@ -296,6 +296,10 @@ Void TComPrediction::xPredIntraAng(       Int bitDepth,
       {
         invAngleSum += invAngle;
         refMain[k] = refSide[invAngleSum>>8];
+        if (traceIntra)
+        {
+          fprintf(stderr, "HMS08 extend main=%d side=%d sample=%d\n", k, invAngleSum>>8, Int(refMain[k]));
+        }
       }
     }
     else
@@ -310,6 +314,12 @@ Void TComPrediction::xPredIntraAng(       Int bitDepth,
       }
       refMain = bIsModeVer ? refAbove : refLeft ;
       refSide = bIsModeVer ? refLeft  : refAbove;
+    }
+
+    if (traceIntra)
+    {
+      fprintf(stderr, "HMS08 angle vertical=%d angle=%d inverse=%d edge=%d\n",
+              Int(bIsModeVer), intraPredAngle, invAngle, Int(edgeFilter && intraPredAngle == 0));
     }
 
     // swap width/height if we are doing a horizontal mode:
@@ -387,7 +397,7 @@ Void TComPrediction::xPredIntraAng(       Int bitDepth,
   }
 }
 
-Void TComPrediction::predIntraAng( const ComponentID compID, UInt uiDirMode, Pel* piOrg /* Will be null for decoding */, UInt uiOrgStride, Pel* piPred, UInt uiStride, TComTU &rTu, const Bool bUseFilteredPredSamples, const Bool bUseLosslessDPCM )
+Void TComPrediction::predIntraAng( const ComponentID compID, UInt uiDirMode, Pel* piOrg /* Will be null for decoding */, UInt uiOrgStride, Pel* piPred, UInt uiStride, TComTU &rTu, const Bool bUseFilteredPredSamples, const Bool bUseLosslessDPCM, Bool traceIntra )
 {
   const ChannelType    channelType = toChannelType(compID);
   const TComRectangle &rect        = rTu.getRect(isLuma(compID) ? COMPONENT_Y : COMPONENT_Cb);
@@ -461,7 +471,7 @@ Void TComPrediction::predIntraAng( const ComponentID compID, UInt uiDirMode, Pel
 #else
       const Int channelsBitDepthForPrediction = rTu.getCU()->getSlice()->getSPS()->getBitDepth(channelType);
 #endif
-      xPredIntraAng( channelsBitDepthForPrediction, ptrSrc+sw+1, sw, pDst, uiStride, iWidth, iHeight, channelType, uiDirMode, enableEdgeFilters );
+      xPredIntraAng( channelsBitDepthForPrediction, ptrSrc+sw+1, sw, pDst, uiStride, iWidth, iHeight, channelType, uiDirMode, enableEdgeFilters, traceIntra );
 
       if( uiDirMode == DC_IDX )
       {
