@@ -960,6 +960,10 @@ Void xITrMxN(Int bitDepth, TCoeff *coeff, TCoeff *block, Int iWidth, Int iHeight
       {
         if ((iWidth == 4) && useDST)    // Check for DCT or DST
         {
+          if (trace)
+          {
+            fprintf(stderr, "HMTU kernel axis=vertical name=fastInverseDst\n");
+          }
           fastInverseDst( coeff, tmp, shift_1st, clipMinimum, clipMaximum);
         }
         else
@@ -969,7 +973,12 @@ Void xITrMxN(Int bitDepth, TCoeff *coeff, TCoeff *block, Int iWidth, Int iHeight
       }
       break;
 
-    case  8: partialButterflyInverse8 ( coeff, tmp, shift_1st, iWidth, clipMinimum, clipMaximum); break;
+    case  8:
+      if (trace && useDST) // useDST indicates intra luma, but this branch is the 8-point DCT.
+      {
+        fprintf(stderr, "HMTU kernel axis=vertical name=partialButterflyInverse8\n");
+      }
+      partialButterflyInverse8 ( coeff, tmp, shift_1st, iWidth, clipMinimum, clipMaximum); break;
     case 16: partialButterflyInverse16( coeff, tmp, shift_1st, iWidth, clipMinimum, clipMaximum); break;
     case 32: partialButterflyInverse32( coeff, tmp, shift_1st, iWidth, clipMinimum, clipMaximum); break;
 
@@ -992,6 +1001,10 @@ Void xITrMxN(Int bitDepth, TCoeff *coeff, TCoeff *block, Int iWidth, Int iHeight
       {
         if ((iHeight == 4) && useDST)    // Check for DCT or DST
         {
+          if (trace)
+          {
+            fprintf(stderr, "HMTU kernel axis=horizontal name=fastInverseDst\n");
+          }
           fastInverseDst( tmp, block, shift_2nd, std::numeric_limits<Pel>::min(), std::numeric_limits<Pel>::max() );
         }
         else
@@ -1001,7 +1014,12 @@ Void xITrMxN(Int bitDepth, TCoeff *coeff, TCoeff *block, Int iWidth, Int iHeight
       }
       break;
 
-    case  8: partialButterflyInverse8 ( tmp, block, shift_2nd, iHeight, std::numeric_limits<Pel>::min(), std::numeric_limits<Pel>::max()); break;
+    case  8:
+      if (trace && useDST) // useDST indicates intra luma, but this branch is the 8-point DCT.
+      {
+        fprintf(stderr, "HMTU kernel axis=horizontal name=partialButterflyInverse8\n");
+      }
+      partialButterflyInverse8 ( tmp, block, shift_2nd, iHeight, std::numeric_limits<Pel>::min(), std::numeric_limits<Pel>::max()); break;
     case 16: partialButterflyInverse16( tmp, block, shift_2nd, iHeight, std::numeric_limits<Pel>::min(), std::numeric_limits<Pel>::max()); break;
     case 32: partialButterflyInverse32( tmp, block, shift_2nd, iHeight, std::numeric_limits<Pel>::min(), std::numeric_limits<Pel>::max()); break;
 
@@ -1642,7 +1660,8 @@ Void TComTrQuant::invTransformNxN(      TComTU        &rTu,
 
     Bool trace = false;
     if (m_tracePOC >= 0 && pcCU->getSlice()->getPOC() == m_tracePOC &&
-        compID == COMPONENT_Y && uiWidth == 8 && uiHeight == 8)
+        compID == COMPONENT_Y && uiWidth == uiHeight &&
+        (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra())))
     {
       const UInt x = pcCU->getCUPelX() + rect.x0;
       const UInt y = pcCU->getCUPelY() + rect.y0;

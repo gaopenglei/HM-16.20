@@ -705,6 +705,26 @@ TDecCu::xIntraRecBlk(       TComYuv*    pcRecoYuv,
     }
   }
 
+  // Capture the valid S05 rectangle after either inverse transform or zero fill.
+  if (traceIntra)
+  {
+    const UInt depth = rTu.GetTransformDepthRel();
+    fprintf(stderr, "HMTU residual trDepth=%u cbf=%d cbRoot=%d crRoot=%d skip=%d bypass=%d\n",
+            depth, Int(pcCU->getCbf(uiAbsPartIdx, compID, depth)),
+            chFmt == CHROMA_400 ? 0 : Int(pcCU->getCbf(uiAbsPartIdx, COMPONENT_Cb, 0)),
+            chFmt == CHROMA_400 ? 0 : Int(pcCU->getCbf(uiAbsPartIdx, COMPONENT_Cr, 0)),
+            Int(pcCU->getTransformSkip(uiAbsPartIdx, compID)), Int(pcCU->getCUTransquantBypass(uiAbsPartIdx)));
+    for (UInt row = 0; row < uiHeight; ++row)
+    {
+      fprintf(stderr, "HMTU result row=%u stride=%u samples=", row, uiStride);
+      for (UInt col = 0; col < uiWidth; ++col)
+      {
+        fprintf(stderr, "%s%d", col ? "," : "", Int(piResi[row*uiStride+col]));
+      }
+      fputc('\n', stderr);
+    }
+  }
+
 #if DEBUG_STRING
   if (psDebug)
   {

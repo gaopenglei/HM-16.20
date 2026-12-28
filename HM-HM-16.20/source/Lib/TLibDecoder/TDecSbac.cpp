@@ -1418,10 +1418,11 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
   TUEntropyCodingParameters codingParameters;
   getTUEntropyCodingParameters(codingParameters, rTu, compID);
 
-  // Detail is opt-in for 8x8 luma TUs. Observe existing syntax values only.
+  // Detail is opt-in for 8x8 luma and I-slice 4x4 luma TUs. Observe existing syntax values only.
   Bool trace = false;
   if (m_traceRegion.enabled() && compID == COMPONENT_Y && m_traceRegion.comp == compID &&
-      pcCU->getSlice()->getPOC() == m_traceRegion.poc && uiWidth == 8 && uiHeight == 8)
+      pcCU->getSlice()->getPOC() == m_traceRegion.poc && uiWidth == uiHeight &&
+      (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra())))
   {
     const UInt raster = g_auiZscanToRaster[uiAbsPartIdx];
     const UInt x = pcCU->getCUPelX() + g_auiRasterToPelX[raster];
