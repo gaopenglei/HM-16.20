@@ -382,6 +382,22 @@ Void TDecEntropy::decodeMVPIdxPU( TComDataCU* pcSubCU, UInt uiPartAddr, UInt uiD
     Int w, h;
     pcSubCU->getPartIndexAndSize(uiPartIdx, addr, w, h);
     trace = m_pcPrediction->traceLumaPU(pcSubCU, addr, w, h);
+    // Keep the decoded symbols separate from the candidate list and selected predictor.
+    if (m_traceRegion.amvp && pcSubCU->getSlice()->isInterP() && pcSubCU->getSlice()->getPOC() == m_traceRegion.poc)
+    {
+      const UInt raster = g_auiZscanToRaster[addr];
+      const UInt x = pcSubCU->getCUPelX() + g_auiRasterToPelX[raster];
+      const UInt y = pcSubCU->getCUPelY() + g_auiRasterToPelY[raster];
+      if (m_traceRegion.intersects(x, y, w, h))
+      {
+        trace = true;
+        const TComMv &diff = pcSubCUMvField->getMvd(uiPartAddr);
+        fprintf(stderr, "HMMV syntax poc=%d ctu=%u cuZ=%u pu=%u x=%u y=%u w=%d h=%d list=%d active=%d"
+                        " mvdX=%d mvdY=%d mvpIdx=%d\n",
+                m_traceRegion.poc, pcSubCU->getCtuRsAddr(), pcSubCU->getZorderIdxInCtu(), uiPartIdx, x, y, w, h,
+                Int(eRefList), Int(pcSubCU->getSlice()->getNumRefIdx(eRefList)), diff.getHor(), diff.getVer(), iMVPIdx);
+      }
+    }
     if (trace)
     {
       fprintf(stderr, "HMPRED amvp poc=%d ctu=%u cuZ=%u pu=%u dir=%u list=%d refIdx=%d refPOC=%d\n",

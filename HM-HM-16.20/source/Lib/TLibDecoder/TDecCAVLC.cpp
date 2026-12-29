@@ -105,7 +105,16 @@ Void TDecCavlc::xTraceField(const char *name, UInt start, Int value, Int list, I
   }
 }
 
-TDecCavlc::TDecCavlc() : m_traceFields(false)
+// Called immediately after a one-bit flag, including on repeated slice header reads.
+Void TDecCavlc::xTraceFlag(const char *name, UInt value, Int ref) const
+{
+  if (m_traceAMVP)
+  {
+    xTraceField(name, xPayloadBit()-1, value, -1, ref);
+  }
+}
+
+TDecCavlc::TDecCavlc() : m_traceFields(false), m_traceAMVP(false)
 {
 }
 
@@ -192,26 +201,48 @@ Void TDecCavlc::parseShortTermRefPicSet( TComSPS* sps, TComReferencePictureSet* 
   }
   else
   {
+    const UInt traceNumNegativePics = m_traceAMVP ? xPayloadBit() : 0;
     READ_UVLC(code, "num_negative_pics");           rps->setNumberOfNegativePictures(code);
+    if (m_traceAMVP)
+    {
+      xTraceField("num_negative_pics", traceNumNegativePics, code);
+    }
+    const UInt traceNumPositivePics = m_traceAMVP ? xPayloadBit() : 0;
     READ_UVLC(code, "num_positive_pics");           rps->setNumberOfPositivePictures(code);
+    if (m_traceAMVP)
+    {
+      xTraceField("num_positive_pics", traceNumPositivePics, code);
+    }
     Int prev = 0;
     Int poc;
     for(Int j=0 ; j < rps->getNumberOfNegativePictures(); j++)
     {
+      const UInt traceDeltaPocS0Minus1 = m_traceAMVP ? xPayloadBit() : 0;
       READ_UVLC(code, "delta_poc_s0_minus1");
+      if (m_traceAMVP)
+      {
+        xTraceField("delta_poc_s0_minus1", traceDeltaPocS0Minus1, code, -1, j);
+      }
       poc = prev-code-1;
       prev = poc;
       rps->setDeltaPOC(j,poc);
       READ_FLAG(code, "used_by_curr_pic_s0_flag");  rps->setUsed(j,code);
+      xTraceFlag("used_by_curr_pic_s0_flag", code, j);
     }
     prev = 0;
     for(Int j=rps->getNumberOfNegativePictures(); j < rps->getNumberOfNegativePictures()+rps->getNumberOfPositivePictures(); j++)
     {
+      const UInt traceDeltaPocS1Minus1 = m_traceAMVP ? xPayloadBit() : 0;
       READ_UVLC(code, "delta_poc_s1_minus1");
+      if (m_traceAMVP)
+      {
+        xTraceField("delta_poc_s1_minus1", traceDeltaPocS1Minus1, code, -1, j-rps->getNumberOfNegativePictures());
+      }
       poc = prev+code+1;
       prev = poc;
       rps->setDeltaPOC(j,poc);
       READ_FLAG(code, "used_by_curr_pic_s1_flag");  rps->setUsed(j,code);
+      xTraceFlag("used_by_curr_pic_s1_flag", code, j-rps->getNumberOfNegativePictures());
     }
     rps->setNumberOfPictures(rps->getNumberOfNegativePictures()+rps->getNumberOfPositivePictures());
   }
@@ -251,7 +282,12 @@ Void TDecCavlc::parsePPS(TComPPS* pcPPS)
 
   READ_FLAG( uiCode,   "cabac_init_present_flag" );                   pcPPS->setCabacInitPresentFlag( uiCode ? true : false );
 
+  const UInt traceNumRefIdxL0DefaultActiveMinus1 = m_traceAMVP ? xPayloadBit() : 0;
   READ_UVLC_CHK(uiCode, "num_ref_idx_l0_default_active_minus1", 0, 14);
+  if (m_traceAMVP)
+  {
+    xTraceField("num_ref_idx_l0_default_active_minus1", traceNumRefIdxL0DefaultActiveMinus1, uiCode);
+  }
   assert(uiCode <= 14);
   pcPPS->setNumRefIdxL0DefaultActive(uiCode+1);
 
@@ -290,6 +326,7 @@ Void TDecCavlc::parsePPS(TComPPS* pcPPS)
   pcPPS->setSliceChromaQpFlag( uiCode ? true : false );
 
   READ_FLAG( uiCode, "weighted_pred_flag" );          // Use of Weighting Prediction (P_SLICE)
+  xTraceFlag("weighted_pred_flag", uiCode);
   pcPPS->setUseWP( uiCode==1 );
   READ_FLAG( uiCode, "weighted_bipred_flag" );         // Use of Bi-Directional Weighting Prediction (B_SLICE)
   pcPPS->setWPBiPred( uiCode==1 );
@@ -789,6 +826,7 @@ Void TDecCavlc::parseSPS(TComSPS* pcSPS)
   }
   READ_FLAG( uiCode, "amp_enabled_flag" );                          pcSPS->setUseAMP( uiCode );
   READ_FLAG( uiCode, "sample_adaptive_offset_enabled_flag" );       pcSPS->setUseSAO ( uiCode ? true : false );
+  xTraceFlag("sample_adaptive_offset_enabled_flag", uiCode);
 
   READ_FLAG( uiCode, "pcm_enabled_flag" ); pcSPS->setUsePCM( uiCode ? true : false );
   if( pcSPS->getUsePCM() )
@@ -834,6 +872,7 @@ Void TDecCavlc::parseSPS(TComSPS* pcSPS)
     }
   }
   READ_FLAG( uiCode, "sps_temporal_mvp_enabled_flag" );           pcSPS->setSPSTemporalMVPEnabledFlag(uiCode);
+  xTraceFlag("sps_temporal_mvp_enabled_flag", uiCode);
 
   READ_FLAG( uiCode, "strong_intra_smoothing_enable_flag" );      pcSPS->setUseStrongIntraSmoothing(uiCode);
 
@@ -1077,7 +1116,12 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
       READ_FLAG(uiCode, "slice_reserved_flag[]"); // ignored
     }
 
+    const UInt traceSliceType = m_traceAMVP ? xPayloadBit() : 0;
     READ_UVLC (    uiCode, "slice_type" );            pcSlice->setSliceType((SliceType)uiCode);
+    if (m_traceAMVP)
+    {
+      xTraceField("slice_type", traceSliceType, uiCode);
+    }
     if( pps->getOutputFlagPresentFlag() )
     {
       READ_FLAG( uiCode, "pic_output_flag" );    pcSlice->setPicOutputFlag( uiCode ? true : false );
@@ -1136,6 +1180,7 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
 
       pcSlice->setRPS(rps);
       READ_FLAG( uiCode, "short_term_ref_pic_set_sps_flag" );
+      xTraceFlag("short_term_ref_pic_set_sps_flag", uiCode);
       if(uiCode == 0) // use short-term reference picture set explicitly signalled in slice header
       {
         parseShortTermRefPicSet(sps,rps, sps->getRPSList()->getNumberOfReferencePictureSets());
@@ -1261,6 +1306,7 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
       if (sps->getSPSTemporalMVPEnabledFlag())
       {
         READ_FLAG( uiCode, "slice_temporal_mvp_enabled_flag" );
+        xTraceFlag("slice_temporal_mvp_enabled_flag", uiCode);
         pcSlice->setEnableTMVPFlag( uiCode == 1 ? true : false );
       }
       else
@@ -1271,10 +1317,12 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
     if(sps->getUseSAO())
     {
       READ_FLAG(uiCode, "slice_sao_luma_flag");  pcSlice->setSaoEnabledFlag(CHANNEL_TYPE_LUMA, (Bool)uiCode);
+      xTraceFlag("slice_sao_luma_flag", uiCode);
 
       if (bChroma)
       {
         READ_FLAG(uiCode, "slice_sao_chroma_flag");  pcSlice->setSaoEnabledFlag(CHANNEL_TYPE_CHROMA, (Bool)uiCode);
+        xTraceFlag("slice_sao_chroma_flag", uiCode);
       }
     }
 
@@ -1286,6 +1334,7 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
     {
 
       READ_FLAG( uiCode, "num_ref_idx_active_override_flag");
+      xTraceFlag("num_ref_idx_active_override_flag", uiCode);
       if (uiCode)
       {
         READ_UVLC (uiCode, "num_ref_idx_l0_active_minus1" );  pcSlice->setNumRefIdx( REF_PIC_LIST_0, uiCode + 1 );

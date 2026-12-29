@@ -466,6 +466,12 @@ Void TDecCu::xTracePartitions(TComDataCU *cu)
             r.poc, cu->getCtuRsAddr(), cu->getZorderIdxInCtu(), cu->getCUPelX(), cu->getCUPelY(),
             UInt(cu->getWidth(0)), UInt(cu->getHeight(0)), UInt(cu->getDepth(0)), Int(cu->getPartitionSize(0)),
             i, x, y, w >> sx, h >> sy, Int(intra), Int(cu->isSkipped(addr)), intra ? -1 : Int(cu->getMergeFlag(addr)), dir);
+    if (r.amvp && !intra && cu->getSlice()->isInterP() && cu->getMergeFlag(addr))
+    {
+      fprintf(stderr, "HMMV merge poc=%d ctu=%u cuZ=%u pu=%u skip=%d idx=%d maxCand=%u\n",
+              r.poc, cu->getCtuRsAddr(), cu->getZorderIdxInCtu(), i, Int(cu->isSkipped(addr)),
+              Int(cu->getMergeIndex(addr)), UInt(cu->getSlice()->getMaxNumMergeCand()));
+    }
     for (Int l = 0; l < 2; l++)
     {
       if (dir & (1 << l))

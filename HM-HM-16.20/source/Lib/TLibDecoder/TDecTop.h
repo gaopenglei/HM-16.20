@@ -129,12 +129,13 @@ public:
   Void setTraceRegion(const TDecTraceRegion &region)
   {
     m_cSbacDecoder.setTraceRegion(region);
+    m_cEntropyDecoder.setTraceRegion(region);
     m_cCuDecoder.setTraceRegion(region);
     const TComRectangle rect = { region.w, region.h, region.x, region.y };
     m_cPrediction.setPredictionTrace(region.enabled() && region.comp == COMPONENT_Y ? region.poc : -1, rect);
     m_cTrQuant.setResidualTrace(region.enabled() && region.comp == COMPONENT_Y ? region.poc : -1, rect);
     m_cLoopFilter.setEdgeTrace(region.enabled() && region.comp == COMPONENT_Y ? region.poc : -1, rect);
-    m_cCavlcDecoder.setTraceFields(region.enabled());
+    m_cCavlcDecoder.setTraceFields(region.enabled(), region.amvp);
   }
   Void setTracePOC(Int poc) { m_cSbacDecoder.setTracePOC(poc); }
   Void setDecodedPictureHashSEIEnabled(Int enabled) { m_cGopDecoder.setDecodedPictureHashSEIEnabled(enabled); }

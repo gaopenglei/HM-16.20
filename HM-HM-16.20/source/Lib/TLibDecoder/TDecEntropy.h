@@ -64,7 +64,8 @@ struct TDecTraceRegion
   Int poc;
   ComponentID comp;
   UInt x, y, w, h;
-  TDecTraceRegion() : poc(-1), comp(COMPONENT_Y), x(0), y(0), w(0), h(0) {}
+  Bool amvp;
+  TDecTraceRegion() : poc(-1), comp(COMPONENT_Y), x(0), y(0), w(0), h(0), amvp(false) {}
   Bool enabled() const { return poc >= 0 && w != 0; }
   Bool intersects(UInt left, UInt top, UInt width, UInt height) const
   {
@@ -131,6 +132,7 @@ public:
 class TDecEntropy
 {
 private:
+  TDecTraceRegion m_traceRegion;
   TDecEntropyIf*  m_pcEntropyDecoderIf;
   TComPrediction* m_pcPrediction;
 #if MCTS_ENC_CHECK
@@ -146,6 +148,7 @@ public:
 #else
   Void init (TComPrediction* p) {m_pcPrediction = p;}
 #endif
+  Void setTraceRegion(const TDecTraceRegion &region) { m_traceRegion = region; }
   Void decodePUWise       ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth, TComDataCU* pcSubCU );
   Void decodeInterDirPU   ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth, UInt uiPartIdx );
   Void decodeRefFrmIdxPU  ( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth, UInt uiPartIdx, RefPicList eRefList );
