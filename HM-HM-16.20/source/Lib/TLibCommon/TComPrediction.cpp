@@ -576,6 +576,14 @@ Void TComPrediction::xPredInterUni ( TComDataCU* pcCU, UInt uiPartAddr, Int iWid
   Int         iRefIdx     = pcCU->getCUMvField( eRefPicList )->getRefIdx( uiPartAddr );           assert (iRefIdx >= 0);
   TComMv      cMv         = pcCU->getCUMvField( eRefPicList )->getMv( uiPartAddr );
   pcCU->clipMv(cMv);
+  if (m_traceInterpolation && traceLumaPU(pcCU, uiPartAddr, iWidth, iHeight))
+  {
+    const TComMv &raw = pcCU->getCUMvField(eRefPicList)->getMv(uiPartAddr);
+    fprintf(stderr, "HMFIR motion list=%d idx=%d refPOC=%d l1=%d rawX=%d rawY=%d mvX=%d mvY=%d internal=%d\n",
+            Int(eRefPicList), iRefIdx, pcCU->getSlice()->getRefPOC(eRefPicList, iRefIdx),
+            pcCU->getCUMvField(REF_PIC_LIST_1)->getRefIdx(uiPartAddr),
+            raw.getHor(), raw.getVer(), cMv.getHor(), cMv.getVer(), Int(bi));
+  }
 
   for (UInt comp=COMPONENT_Y; comp<pcYuvPred->getNumberValidComponents(); comp++)
   {
@@ -668,7 +676,13 @@ Void TComPrediction::xPredInterBlk(const ComponentID compID, TComDataCU *cu, TCo
   UInt    cxWidth  = width  >> refPic->getComponentScaleX(compID);
   UInt    cxHeight = height >> refPic->getComponentScaleY(compID);
 
-  if (compID == COMPONENT_Y && traceLumaPU(cu, partAddr, width, height))
+  const Bool trace = (compID == COMPONENT_Y || m_traceInterpolation) && traceLumaPU(cu, partAddr, width, height);
+  if (trace && m_traceInterpolation)
+  {
+    fprintf(stderr, "HMFIR plane comp=%d width=%d height=%d stride=%d fx=%d fy=%d depth=%d\n",
+            Int(compID), refPic->getWidth(compID), refPic->getHeight(compID), refStride, xFrac, yFrac, bitDepth);
+  }
+  if (trace && compID == COMPONENT_Y)
   {
     const Int x = cu->getCUPelX() + g_auiRasterToPelX[g_auiZscanToRaster[partAddr]];
     const Int y = cu->getCUPelY() + g_auiRasterToPelY[g_auiZscanToRaster[partAddr]];
@@ -699,6 +713,24 @@ Void TComPrediction::xPredInterBlk(const ComponentID compID, TComDataCU *cu, TCo
     }
     traceSamples("reference", ref - top*refStride - left, refStride, rw, rh);
   }
+  else if (trace)
+  {
+    const Int left = xFrac ? NTAPS_CHROMA/2 - 1 : 0;
+    const Int top  = yFrac ? NTAPS_CHROMA/2 - 1 : 0;
+    for (Int axis = 0; axis < 2; axis++)
+    {
+      const Int phase = axis ? yFrac : xFrac;
+      if (phase)
+      {
+        const Int index = phase << (3 - (axis ? shiftVer : shiftHor));
+        const TFilterCoeff *taps = TComInterpolationFilter::getChromaTaps(index);
+        fprintf(stderr, "HMFIR filter comp=%d axis=%s phase=%d precision=%d taps=%d,%d,%d,%d\n",
+                Int(compID), axis ? "y" : "x", index, IF_FILTER_PREC, taps[0], taps[1], taps[2], taps[3]);
+      }
+    }
+    traceSamples("reference", ref - top*refStride - left, refStride,
+                 cxWidth + (xFrac ? NTAPS_CHROMA-1 : 0), cxHeight + (yFrac ? NTAPS_CHROMA-1 : 0), compID);
+  }
 
   const ChromaFormat chFmt = cu->getPic()->getChromaFormat();
 
@@ -718,6 +750,10 @@ Void TComPrediction::xPredInterBlk(const ComponentID compID, TComDataCU *cu, TCo
     const Int vFilterSize = isLuma(compID) ? NTAPS_LUMA : NTAPS_CHROMA;
 
     m_if.filterHor(compID, ref - ((vFilterSize>>1) -1)*refStride, refStride, tmp, tmpStride, cxWidth, cxHeight+vFilterSize-1, xFrac, false,      chFmt, bitDepth);
+    if (trace && m_traceInterpolation)
+    {
+      traceSamples("horizontal", tmp, tmpStride, cxWidth, cxHeight+vFilterSize-1, compID);
+    }
     m_if.filterVer(compID, tmp + ((vFilterSize>>1) -1)*tmpStride, tmpStride, dst, dstStride, cxWidth, cxHeight,               yFrac, false, !bi, chFmt, bitDepth);
   }
 }

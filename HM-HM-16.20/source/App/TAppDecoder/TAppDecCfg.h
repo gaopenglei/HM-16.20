@@ -60,6 +60,7 @@ protected:
   std::string   m_reconFileName;                        ///< output reconstruction file name
   std::string   m_traceRegion;
   Bool          m_traceAMVP;
+  Bool          m_traceInterpolation;
   Int           m_tracePOC;                              ///< negative disables teaching trace
   Int           m_iSkipFrame;                           ///< counter for frames prior to the random access point to skip
   Int           m_outputBitDepth[MAX_NUM_CHANNEL_TYPE]; ///< bit depth used for writing output
@@ -85,6 +86,7 @@ public:
   : m_bitstreamFileName()
   , m_reconFileName()
   , m_traceAMVP(false)
+  , m_traceInterpolation(false)
   , m_tracePOC(-1)
   , m_iSkipFrame(0)
   // m_outputBitDepth array initialised below

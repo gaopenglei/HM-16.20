@@ -69,7 +69,7 @@ static inline Pel noWeightOffsetUnidir( Pel P0, Int round, Int shift, Int clipBD
 // Class definition
 // ====================================================================================================================
 
-TComWeightPrediction::TComWeightPrediction() : m_tracePOC(-1), m_traceRect()
+TComWeightPrediction::TComWeightPrediction() : m_tracePOC(-1), m_traceRect(), m_traceInterpolation(false)
 {
 }
 
@@ -87,11 +87,18 @@ Bool TComWeightPrediction::traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, 
          m_traceRect.x0 < x + w && m_traceRect.y0 < y + h;
 }
 
-Void TComWeightPrediction::traceSamples(const char *stage, const Pel *src, Int stride, UInt w, UInt h)
+Void TComWeightPrediction::traceSamples(const char *stage, const Pel *src, Int stride, UInt w, UInt h, ComponentID comp)
 {
   for (UInt y = 0; y < h; y++)
   {
-    fprintf(stderr, "HMPRED row stage=%s row=%u stride=%d samples=", stage, y, stride);
+    if (comp == MAX_NUM_COMPONENT)
+    {
+      fprintf(stderr, "HMPRED row stage=%s row=%u stride=%d samples=", stage, y, stride);
+    }
+    else
+    {
+      fprintf(stderr, "HMFIR row comp=%d stage=%s row=%u stride=%d samples=", Int(comp), stage, y, stride);
+    }
     for (UInt x = 0; x < w; x++)
     {
       fprintf(stderr, "%s%d", x ? "," : "", Int(src[y * stride + x]));
@@ -421,10 +428,25 @@ Void TComWeightPrediction::xWeightedPredictionUni(       TComDataCU *const pcCU,
             Int(eRefPicList), iRefIdx, pwp[COMPONENT_Y].w, pwp[COMPONENT_Y].shift,
             pwp[COMPONENT_Y].offset, depth, IF_INTERNAL_OFFS, IF_INTERNAL_PREC);
     traceSamples("S06", pcYuvSrc->getAddr(COMPONENT_Y, uiPartAddr), pcYuvSrc->getStride(COMPONENT_Y), iWidth, iHeight);
+    for (UInt c = COMPONENT_Cb; m_traceInterpolation && c < pcYuvSrc->getNumberValidComponents(); c++)
+    {
+      const ComponentID id = ComponentID(c);
+      fprintf(stderr, "HMFIR weight comp=%u list=%d idx=%d w=%d denom=%d offset=%d depth=%d present=%d\n",
+              c, Int(eRefPicList), iRefIdx, pwp[id].w, pwp[id].shift, pwp[id].offset,
+              pcCU->getSlice()->getSPS()->getBitDepth(CHANNEL_TYPE_CHROMA), Int(pwp[id].bPresentFlag));
+      traceSamples("S06", pcYuvSrc->getAddr(id, uiPartAddr), pcYuvSrc->getStride(id),
+                   iWidth >> pcYuvSrc->getComponentScaleX(id), iHeight >> pcYuvSrc->getComponentScaleY(id), id);
+    }
   }
   addWeightUni( pcYuvSrc, pcCU->getSlice()->getSPS()->getBitDepths(), uiPartAddr, iWidth, iHeight, pwp, pcYuvPred );
   if (trace)
   {
     traceSamples("S08", pcYuvPred->getAddr(COMPONENT_Y, uiPartAddr), pcYuvPred->getStride(COMPONENT_Y), iWidth, iHeight);
+    for (UInt c = COMPONENT_Cb; m_traceInterpolation && c < pcYuvPred->getNumberValidComponents(); c++)
+    {
+      const ComponentID id = ComponentID(c);
+      traceSamples("S08", pcYuvPred->getAddr(id, uiPartAddr), pcYuvPred->getStride(id),
+                   iWidth >> pcYuvPred->getComponentScaleX(id), iHeight >> pcYuvPred->getComponentScaleY(id), id);
+    }
   }
 }
