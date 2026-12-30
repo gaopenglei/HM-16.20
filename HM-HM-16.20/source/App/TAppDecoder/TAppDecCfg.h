@@ -62,6 +62,7 @@ protected:
   Bool          m_traceAMVP;
   Bool          m_traceInterpolation;
   Bool          m_traceResidual;
+  Bool          m_traceLoop;
   Int           m_tracePOC;                              ///< negative disables teaching trace
   Int           m_iSkipFrame;                           ///< counter for frames prior to the random access point to skip
   Int           m_outputBitDepth[MAX_NUM_CHANNEL_TYPE]; ///< bit depth used for writing output
@@ -89,6 +90,7 @@ public:
   , m_traceAMVP(false)
   , m_traceInterpolation(false)
   , m_traceResidual(false)
+  , m_traceLoop(false)
   , m_tracePOC(-1)
   , m_iSkipFrame(0)
   // m_outputBitDepth array initialised below

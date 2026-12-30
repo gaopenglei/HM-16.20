@@ -175,20 +175,33 @@ static Void traceSaoParams(const TDecTraceRegion &r, TComPic *pic, const char *s
     {
       continue;
     }
-    const SAOOffset &p = pic->getPicSym()->getSAOBlkParam()[addr][COMPONENT_Y];
-    fprintf(stderr, "HMLOOP sao stage=%s ctu=%u enabled=%d mode=%d type=%d start=%d scale=%u",
-            stage, addr, Int(slice->getSaoEnabledFlag(CHANNEL_TYPE_LUMA)), Int(p.modeIdc), p.typeIdc, p.typeAuxInfo,
-            slice->getPPS()->getPpsRangeExtension().getLog2SaoOffsetScale(CHANNEL_TYPE_LUMA));
-    if (p.modeIdc == SAO_MODE_NEW)
+    const UInt count = r.loop ? pic->getPicYuvRec()->getNumberValidComponents() : 1;
+    for (UInt c = 0; c < count; ++c)
     {
-      fprintf(stderr, " offsets=");
-      const Int classes = p.typeIdc == SAO_TYPE_BO ? Int(NUM_SAO_BO_CLASSES) : Int(NUM_SAO_EO_CLASSES);
-      for (Int k = 0; k < classes; ++k)
+      const ComponentID comp = ComponentID(c);
+      const SAOOffset &p = pic->getPicSym()->getSAOBlkParam()[addr][comp];
+      if (comp == COMPONENT_Y)
       {
-        fprintf(stderr, "%s%d", k ? "," : "", p.offset[k]);
+        fprintf(stderr, "HMLOOP sao");
       }
+      else
+      {
+        fprintf(stderr, "HMLOOP chromaSao comp=%s", comp == COMPONENT_Cb ? "Cb" : "Cr");
+      }
+      fprintf(stderr, " stage=%s ctu=%u enabled=%d mode=%d type=%d start=%d scale=%u",
+              stage, addr, Int(slice->getSaoEnabledFlag(toChannelType(comp))), Int(p.modeIdc), p.typeIdc, p.typeAuxInfo,
+              slice->getPPS()->getPpsRangeExtension().getLog2SaoOffsetScale(toChannelType(comp)));
+      if (p.modeIdc == SAO_MODE_NEW)
+      {
+        fprintf(stderr, " offsets=");
+        const Int classes = p.typeIdc == SAO_TYPE_BO ? Int(NUM_SAO_BO_CLASSES) : Int(NUM_SAO_EO_CLASSES);
+        for (Int k = 0; k < classes; ++k)
+        {
+          fprintf(stderr, "%s%d", k ? "," : "", p.offset[k]);
+        }
+      }
+      fputc('\n', stderr);
     }
-    fputc('\n', stderr);
   }
 }
 

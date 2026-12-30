@@ -74,6 +74,7 @@ TComLoopFilter::TComLoopFilter()
 : m_uiNumPartitions(0)
 , m_bLFCrossTileBoundary(true)
 , m_tracePOC(-1)
+, m_traceChroma(false)
 {
   for( Int edgeDir = 0; edgeDir < NUM_EDGE_DIR; edgeDir++ )
   {
@@ -866,9 +867,23 @@ Void TComLoopFilter::xEdgeFilterChroma( TComDataCU* const pcCU, const UInt uiAbs
         Int iIndexTC = Clip3(0, MAX_QP+DEFAULT_INTRA_TC_OFFSET, iQP + DEFAULT_INTRA_TC_OFFSET*(ucBs - 1) + (tcOffsetDiv2 << 1));
         Int iTc =  sm_tcTable[iIndexTC]*iBitdepthScale;
 
+        Int x = 0, y = 0;
+        const Bool trace = m_traceChroma && traceEdge(pcCU, uiBsAbsIdx, edgeDir, 0, x, y);
         for ( UInt uiStep = 0; uiStep < uiLoopLength; uiStep++ )
         {
-          xPelFilterChroma( piTmpSrcChroma + iSrcStep*(uiStep+iIdx*uiLoopLength), iOffset, iTc , bPartPNoFilter, bPartQNoFilter, bitDepthChroma);
+          Pel *src = piTmpSrcChroma + iSrcStep*(uiStep+iIdx*uiLoopLength);
+          if (trace)
+          {
+            // x,y locate the segment on the luma grid. i is a native chroma step.
+            fprintf(stderr, "HMLOOP chroma dir=%c x=%d y=%d comp=%s i=%u bs=%u qp=%d tc=%d samples=%d,%d,%d,%d",
+                    edgeDir == EDGE_VER ? 'V' : 'H', x, y, chromaIdx ? "Cr" : "Cb", uiStep, UInt(ucBs), iQP, iTc,
+                    Int(src[-2*iOffset]), Int(src[-iOffset]), Int(src[0]), Int(src[iOffset]));
+          }
+          xPelFilterChroma( src, iOffset, iTc, bPartPNoFilter, bPartQNoFilter, bitDepthChroma );
+          if (trace)
+          {
+            fprintf(stderr, " p0=%d q0=%d\n", Int(src[-iOffset]), Int(src[0]));
+          }
         }
       }
     }

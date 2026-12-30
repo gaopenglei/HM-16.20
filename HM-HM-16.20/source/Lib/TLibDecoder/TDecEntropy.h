@@ -66,7 +66,8 @@ struct TDecTraceRegion
   UInt x, y, w, h;
   Bool amvp;
   Bool residual;
-  TDecTraceRegion() : poc(-1), comp(COMPONENT_Y), x(0), y(0), w(0), h(0), amvp(false), residual(false) {}
+  Bool loop;
+  TDecTraceRegion() : poc(-1), comp(COMPONENT_Y), x(0), y(0), w(0), h(0), amvp(false), residual(false), loop(false) {}
   Bool enabled() const { return poc >= 0 && w != 0; }
   Bool intersects(UInt left, UInt top, UInt width, UInt height) const
   {
