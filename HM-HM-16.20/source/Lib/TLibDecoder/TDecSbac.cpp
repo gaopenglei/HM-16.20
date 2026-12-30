@@ -1428,8 +1428,10 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
     const UInt raster = g_auiZscanToRaster[rTu.GetAbsPartIdxCU()];
     const UInt sx = getComponentScaleX(compID, sps.getChromaFormatIdc());
     const UInt sy = getComponentScaleY(compID, sps.getChromaFormatIdc());
-    const UInt x = ((pcCU->getCUPelX() + g_auiRasterToPelX[raster]) >> sx) + rRect.x0;
-    const UInt y = ((pcCU->getCUPelY() + g_auiRasterToPelY[raster]) >> sy) + rRect.y0;
+    // Use the same shared chroma footprint as the transform-tree trace.
+    const TComRectangle &footprint = rTu.ProcessingAllQuadrants(compID) ? rRect : rTu.Parent()->getRect(compID);
+    const UInt x = ((pcCU->getCUPelX() + g_auiRasterToPelX[raster]) >> sx) + footprint.x0;
+    const UInt y = ((pcCU->getCUPelY() + g_auiRasterToPelY[raster]) >> sy) + footprint.y0;
     trace = m_traceRegion.intersects(x << sx, y << sy, uiWidth << sx, uiHeight << sy);
     if (trace)
     {

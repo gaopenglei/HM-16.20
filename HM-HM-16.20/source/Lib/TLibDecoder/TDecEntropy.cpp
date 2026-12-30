@@ -585,7 +585,9 @@ Void TDecEntropy::xDecodeTransform        ( Bool& bCodeDQP, Bool& isChromaQpAdjC
       {
         const ComponentID id = ComponentID(c);
         if (!rTu.ProcessComponentSection(id)) continue;
-        const TComRectangle &rect = rTu.getRect(id);
+        // A shared chroma TU is signalled in the last luma quadrant. Its
+        // footprint belongs to the parent, not the advanced child cursor.
+        const TComRectangle &rect = rTu.ProcessingAllQuadrants(id) ? rTu.getRect(id) : rTu.Parent()->getRect(id);
         const UInt sx = getComponentScaleX(id, format);
         const UInt sy = getComponentScaleY(id, format);
         const UInt x = ((pcCU->getCUPelX() + g_auiRasterToPelX[raster]) >> sx) + rect.x0;
