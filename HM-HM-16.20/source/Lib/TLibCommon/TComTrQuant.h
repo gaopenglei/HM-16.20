@@ -101,7 +101,12 @@ class TComTrQuant
 public:
   TComTrQuant();
   ~TComTrQuant();
-  Void setResidualTrace(Int poc, const TComRectangle &rect) { m_tracePOC = poc; m_traceRect = rect; }
+  Void setResidualTrace(Int poc, const TComRectangle &rect, Bool interResidual = false)
+  {
+    m_tracePOC = poc;
+    m_traceRect = rect;
+    m_traceInterResidual = interResidual;
+  }
 
 
   // initialize class
@@ -209,6 +214,7 @@ protected:
 #endif
   Int m_tracePOC;
   TComRectangle m_traceRect;
+  Bool m_traceInterResidual;
   TCoeff* m_plTempCoeff;
 
 //  QpParam  m_cQP; - removed - placed on the stack.

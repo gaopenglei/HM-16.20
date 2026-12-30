@@ -133,7 +133,7 @@ public:
     m_cCuDecoder.setTraceRegion(region);
     const TComRectangle rect = { region.w, region.h, region.x, region.y };
     m_cPrediction.setPredictionTrace(region.enabled() && region.comp == COMPONENT_Y ? region.poc : -1, rect, interpolation);
-    m_cTrQuant.setResidualTrace(region.enabled() && region.comp == COMPONENT_Y ? region.poc : -1, rect);
+    m_cTrQuant.setResidualTrace(region.enabled() && region.comp == COMPONENT_Y ? region.poc : -1, rect, region.residual);
     m_cLoopFilter.setEdgeTrace(region.enabled() && region.comp == COMPONENT_Y ? region.poc : -1, rect);
     m_cCavlcDecoder.setTraceFields(region.enabled(), region.amvp);
   }

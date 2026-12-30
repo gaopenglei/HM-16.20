@@ -130,6 +130,7 @@ Void TAppDecTop::decode()
       exit(EXIT_FAILURE);
     }
     region.comp = component == "Y" ? COMPONENT_Y : component == "Cb" ? COMPONENT_Cb : COMPONENT_Cr;
+    region.residual = m_traceResidual && region.comp == COMPONENT_Y;
     region.amvp = m_traceAMVP && region.comp == COMPONENT_Y;
     m_cTDecTop.setTraceRegion(region, m_traceInterpolation);
     fprintf(stderr, "HMS01 region poc=%d component=%s x=%u y=%u w=%u h=%u\n",

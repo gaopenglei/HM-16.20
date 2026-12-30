@@ -126,6 +126,7 @@ QpParam::QpParam(const TComDataCU &cu, const ComponentID compID)
 TComTrQuant::TComTrQuant()
 {
   m_tracePOC = -1;
+  m_traceInterResidual = false;
   // allocate temporary buffers
   m_plTempCoeff  = new TCoeff[ MAX_CU_SIZE*MAX_CU_SIZE ];
 
@@ -1660,17 +1661,22 @@ Void TComTrQuant::invTransformNxN(      TComTU        &rTu,
 
     Bool trace = false;
     if (m_tracePOC >= 0 && pcCU->getSlice()->getPOC() == m_tracePOC &&
-        compID == COMPONENT_Y && uiWidth == uiHeight &&
-        (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra())))
+        uiWidth == uiHeight &&
+        ((compID == COMPONENT_Y && (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra()))) ||
+         (m_traceInterResidual && pcCU->getSlice()->isInterP() && pcCU->isInter(uiAbsPartIdx))))
     {
-      const UInt x = pcCU->getCUPelX() + rect.x0;
-      const UInt y = pcCU->getCUPelY() + rect.y0;
-      trace = x < m_traceRect.x0 + m_traceRect.width && y < m_traceRect.y0 + m_traceRect.height &&
-              m_traceRect.x0 < x + uiWidth && m_traceRect.y0 < y + uiHeight;
+      const ChromaFormat format = pcCU->getPic()->getChromaFormat();
+      const UInt sx = getComponentScaleX(compID, format);
+      const UInt sy = getComponentScaleY(compID, format);
+      const UInt x = (pcCU->getCUPelX() >> sx) + rect.x0;
+      const UInt y = (pcCU->getCUPelY() >> sy) + rect.y0;
+      trace = (x << sx) < m_traceRect.x0 + m_traceRect.width && (y << sy) < m_traceRect.y0 + m_traceRect.height &&
+              m_traceRect.x0 < ((x + uiWidth) << sx) && m_traceRect.y0 < ((y + uiHeight) << sy);
       if (trace)
       {
-        fprintf(stderr, "HMCOEFF transform poc=%d ctu=%u comp=Y x=%u y=%u w=%u h=%u skip=%d\n",
-                m_tracePOC, pcCU->getCtuRsAddr(), x, y, uiWidth, uiHeight, Int(pcCU->getTransformSkip(uiAbsPartIdx, compID)));
+        fprintf(stderr, "HMCOEFF transform poc=%d ctu=%u comp=%s x=%u y=%u w=%u h=%u skip=%d\n",
+                m_tracePOC, pcCU->getCtuRsAddr(), compID == COMPONENT_Y ? "Y" : compID == COMPONENT_Cb ? "Cb" : "Cr",
+                x, y, uiWidth, uiHeight, Int(pcCU->getTransformSkip(uiAbsPartIdx, compID)));
       }
     }
 

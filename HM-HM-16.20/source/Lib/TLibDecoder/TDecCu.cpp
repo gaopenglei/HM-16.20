@@ -487,6 +487,27 @@ Void TDecCu::xTracePartitions(TComDataCU *cu)
   }
 }
 
+static Void traceInterRows(const TComYuv *buf, const TComDataCU *cu, const char *stage)
+{
+  for (UInt c = 0; c < buf->getNumberValidComponents(); c++)
+  {
+    const ComponentID id = ComponentID(c);
+    const UInt stride = buf->getStride(id);
+    const UInt width = cu->getWidth(0) >> buf->getComponentScaleX(id);
+    const UInt height = cu->getHeight(0) >> buf->getComponentScaleY(id);
+    for (UInt y = 0; y < height; y++)
+    {
+      fprintf(stderr, "HMRQT row comp=%u stage=%s row=%u stride=%u samples=", c, stage, y, stride);
+      const Pel *row = buf->getAddr(id) + y*stride;
+      for (UInt x = 0; x < width; x++)
+      {
+        fprintf(stderr, "%s%d", x ? "," : "", Int(row[x]));
+      }
+      fputc('\n', stderr);
+    }
+  }
+}
+
 Void TDecCu::xReconInter( TComDataCU* pcCU, UInt uiDepth )
 {
 
@@ -532,6 +553,19 @@ Void TDecCu::xReconInter( TComDataCU* pcCU, UInt uiDepth )
   }
 #endif
 
+  const Bool traceResidual = m_traceRegion.residual && pcCU->getSlice()->isInterP() &&
+    m_traceRegion.poc == pcCU->getSlice()->getPOC() &&
+    m_traceRegion.intersects(pcCU->getCUPelX(), pcCU->getCUPelY(), pcCU->getWidth(0), pcCU->getHeight(0));
+  if (traceResidual)
+  {
+    fprintf(stderr, "HMRQT cu poc=%d ctu=%u cuZ=%u x=%u y=%u w=%u h=%u root=%d qp=%d adj=%u bypass=%d\n",
+            m_traceRegion.poc, pcCU->getCtuRsAddr(), pcCU->getZorderIdxInCtu(), pcCU->getCUPelX(), pcCU->getCUPelY(),
+            UInt(pcCU->getWidth(0)), UInt(pcCU->getHeight(0)), Int(pcCU->getQtRootCbf(0)),
+            Int(pcCU->getQP(0)), UInt(pcCU->getChromaQpAdj(0)), Int(pcCU->getCUTransquantBypass(0)));
+    traceInterRows(m_ppcYuvReco[uiDepth], pcCU, "S08");
+    traceInterRows(m_ppcYuvResi[uiDepth], pcCU, "S05");
+  }
+
   // clip for only non-zero cbp case
   if  ( pcCU->getQtRootCbf( 0) )
   {
@@ -557,6 +591,10 @@ Void TDecCu::xReconInter( TComDataCU* pcCU, UInt uiDepth )
   else
   {
     m_ppcYuvReco[uiDepth]->copyPartToPartYuv( m_ppcYuvReco[uiDepth],0, pcCU->getWidth( 0 ),pcCU->getHeight( 0 ));
+  }
+  if (traceResidual)
+  {
+    traceInterRows(m_ppcYuvReco[uiDepth], pcCU, "S09");
   }
 #if DEBUG_STRING
   if (DebugOptionList::DebugString_Reco.getInt()&debugPredModeMask)

@@ -1418,21 +1418,25 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
   TUEntropyCodingParameters codingParameters;
   getTUEntropyCodingParameters(codingParameters, rTu, compID);
 
-  // Detail is opt-in for 8x8 luma and I-slice 4x4 luma TUs. Observe existing syntax values only.
+  // Test the luma footprint, but report native component coordinates.
   Bool trace = false;
-  if (m_traceRegion.enabled() && compID == COMPONENT_Y && m_traceRegion.comp == compID &&
+  if (m_traceRegion.enabled() && m_traceRegion.comp == COMPONENT_Y &&
       pcCU->getSlice()->getPOC() == m_traceRegion.poc && uiWidth == uiHeight &&
-      (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra())))
+      ((compID == COMPONENT_Y && (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra()))) ||
+       (m_traceRegion.residual && pcCU->getSlice()->isInterP() && pcCU->isInter(uiAbsPartIdx))))
   {
-    const UInt raster = g_auiZscanToRaster[uiAbsPartIdx];
-    const UInt x = pcCU->getCUPelX() + g_auiRasterToPelX[raster];
-    const UInt y = pcCU->getCUPelY() + g_auiRasterToPelY[raster];
-    trace = m_traceRegion.intersects(x, y, uiWidth, uiHeight);
+    const UInt raster = g_auiZscanToRaster[rTu.GetAbsPartIdxCU()];
+    const UInt sx = getComponentScaleX(compID, sps.getChromaFormatIdc());
+    const UInt sy = getComponentScaleY(compID, sps.getChromaFormatIdc());
+    const UInt x = ((pcCU->getCUPelX() + g_auiRasterToPelX[raster]) >> sx) + rRect.x0;
+    const UInt y = ((pcCU->getCUPelY() + g_auiRasterToPelY[raster]) >> sy) + rRect.y0;
+    trace = m_traceRegion.intersects(x << sx, y << sy, uiWidth << sx, uiHeight << sy);
     if (trace)
     {
       const Bool chroma = sps.getChromaFormatIdc() != CHROMA_400;
-      fprintf(stderr, "HMCOEFF tu poc=%d ctu=%u z=%u comp=Y x=%u y=%u w=%u h=%u scan=%d cbRoot=%d crRoot=%d hiding=%d eligible=%d threshold=%d\n",
-              m_traceRegion.poc, pcCU->getCtuRsAddr(), uiAbsPartIdx, x, y, uiWidth, uiHeight,
+      fprintf(stderr, "HMCOEFF tu poc=%d ctu=%u z=%u comp=%s x=%u y=%u w=%u h=%u scan=%d cbRoot=%d crRoot=%d hiding=%d eligible=%d threshold=%d\n",
+              m_traceRegion.poc, pcCU->getCtuRsAddr(), uiAbsPartIdx,
+              compID == COMPONENT_Y ? "Y" : compID == COMPONENT_Cb ? "Cb" : "Cr", x, y, uiWidth, uiHeight,
               Int(codingParameters.scanType), chroma ? Int(pcCU->getCbf(uiAbsPartIdx, COMPONENT_Cb, 0)) : 0,
               chroma ? Int(pcCU->getCbf(uiAbsPartIdx, COMPONENT_Cr, 0)) : 0,
               Int(pcCU->getSlice()->getPPS()->getSignDataHidingEnabledFlag()), Int(beValid), Int(SBH_THRESHOLD));

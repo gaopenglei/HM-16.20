@@ -575,6 +575,30 @@ Void TDecEntropy::xDecodeTransform        ( Bool& bCodeDQP, Bool& isChromaQpAdjC
       }
     }
 
+    if (m_traceRegion.residual && pcCU->getSlice()->isInterP() && pcCU->isInter(uiAbsPartIdx) &&
+        pcCU->getSlice()->getPOC() == m_traceRegion.poc)
+    {
+      const UInt cuZ = rTu.GetAbsPartIdxCU();
+      const UInt raster = g_auiZscanToRaster[cuZ];
+      const ChromaFormat format = pcCU->getPic()->getChromaFormat();
+      for (UInt c = 0; c < numValidComponent; c++)
+      {
+        const ComponentID id = ComponentID(c);
+        if (!rTu.ProcessComponentSection(id)) continue;
+        const TComRectangle &rect = rTu.getRect(id);
+        const UInt sx = getComponentScaleX(id, format);
+        const UInt sy = getComponentScaleY(id, format);
+        const UInt x = ((pcCU->getCUPelX() + g_auiRasterToPelX[raster]) >> sx) + rect.x0;
+        const UInt y = ((pcCU->getCUPelY() + g_auiRasterToPelY[raster]) >> sy) + rect.y0;
+        if (m_traceRegion.intersects(x << sx, y << sy, rect.width << sx, rect.height << sy))
+        {
+          fprintf(stderr, "HMRQT leaf ctu=%u cuZ=%u z=%u comp=%u x=%u y=%u w=%u h=%u depth=%u cbf=%u\n",
+                  pcCU->getCtuRsAddr(), cuZ, rTu.GetAbsPartIdxTU(id), c, x, y, rect.width, rect.height,
+                  rTu.GetTransformDepthRelAdj(id), UInt(cbf[c]));
+        }
+      }
+    }
+
     if ( validCbf )
     {
 
@@ -682,6 +706,17 @@ Void TDecEntropy::decodeCoeff( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
     if( !( pcCU->getPartitionSize( uiAbsPartIdx) == SIZE_2Nx2N && pcCU->getMergeFlag( uiAbsPartIdx ) ) )
     {
       m_pcEntropyDecoderIf->parseQtRootCbf( uiAbsPartIdx, uiQtRootCbf );
+    }
+    if (m_traceRegion.residual && pcCU->getSlice()->isInterP() && pcCU->getSlice()->getPOC() == m_traceRegion.poc)
+    {
+      const UInt raster = g_auiZscanToRaster[uiAbsPartIdx];
+      if (m_traceRegion.intersects(pcCU->getCUPelX() + g_auiRasterToPelX[raster],
+                                   pcCU->getCUPelY() + g_auiRasterToPelY[raster],
+                                   pcCU->getWidth(uiAbsPartIdx), pcCU->getHeight(uiAbsPartIdx)))
+      {
+        fprintf(stderr, "HMRQT root ctu=%u cuZ=%u flag=%u explicit=%d\n", pcCU->getCtuRsAddr(), uiAbsPartIdx,
+                uiQtRootCbf, Int(!(pcCU->getPartitionSize(uiAbsPartIdx) == SIZE_2Nx2N && pcCU->getMergeFlag(uiAbsPartIdx))));
+      }
     }
     if ( !uiQtRootCbf )
     {
