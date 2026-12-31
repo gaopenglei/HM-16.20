@@ -532,6 +532,14 @@ Bool TDecTop::xDecodeSlice(InputNALUnit &nalu, Int &iSkipFrame, Int iPOCLastDisp
   const Int tracePrevious = m_prevTid0POC;
   m_cEntropyDecoder.decodeSliceHeader (m_apcSlicePilot, &m_parameterSetManager, m_prevTid0POC);
 
+  const Bool traceAccess = m_cSbacDecoder.traceRegion().access;
+  if (traceAccess)
+  {
+    const TComPPS *pps = m_parameterSetManager.getPPS(m_apcSlicePilot->getPPSId());
+    fprintf(stderr, "HMACCESS parsed poc=%d present=%d output=%d first=%d\n", m_apcSlicePilot->getPOC(),
+            Int(pps->getOutputFlagPresentFlag()), Int(m_apcSlicePilot->getPicOutputFlag()), Int(m_bFirstSliceInSequence));
+  }
+
   // set POC for dependent slices in skipped pictures
   if(m_apcSlicePilot->getDependentSliceSegmentFlag() && m_prevSliceSkipped)
   {
@@ -606,10 +614,20 @@ Bool TDecTop::xDecodeSlice(InputNALUnit &nalu, Int &iSkipFrame, Int iPOCLastDisp
             m_apcSlicePilot->getPOC(), tracePrevious, m_prevTid0POC, Int(m_apcSlicePilot->getNoRaslOutputFlag()));
   }
 
+  if (traceAccess)
+  {
+    fprintf(stderr, "HMACCESS effective poc=%d output=%d craNoRasl=%d prior=%d\n", m_apcSlicePilot->getPOC(),
+            Int(m_apcSlicePilot->getPicOutputFlag()), Int(m_craNoRaslOutputFlag), Int(m_apcSlicePilot->getNoOutputPriorPicsFlag()));
+  }
+
   // Skip pictures due to random access
 
   if (isRandomAccessSkipPicture(iSkipFrame, iPOCLastDisplay))
   {
+    if (traceAccess)
+    {
+      fprintf(stderr, "HMACCESS skip poc=%d limit=%d\n", m_apcSlicePilot->getPOC(), m_pocRandomAccess);
+    }
     m_prevSliceSkipped = true;
     m_skippedPOC = m_apcSlicePilot->getPOC();
     return false;

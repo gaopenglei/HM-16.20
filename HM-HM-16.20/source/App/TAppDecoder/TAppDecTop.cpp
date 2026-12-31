@@ -130,6 +130,7 @@ Void TAppDecTop::decode()
       exit(EXIT_FAILURE);
     }
     region.comp = component == "Y" ? COMPONENT_Y : component == "Cb" ? COMPONENT_Cb : COMPONENT_Cr;
+    region.access = m_traceAccess;
     region.loop = m_traceLoop && region.comp == COMPONENT_Y;
     region.residual = m_traceResidual && region.comp == COMPONENT_Y;
     region.amvp = m_traceAMVP && region.comp == COMPONENT_Y;
@@ -256,6 +257,10 @@ Void TAppDecTop::decode()
       // write reconstruction to file
       if( bNewPicture )
       {
+        if (m_traceAccess && !m_traceRegion.empty())
+        {
+          fprintf(stderr, "HMACCESS trigger reason=newPicture\n");
+        }
         xWriteOutput( pcListPic, nalu.m_temporalId );
       }
       if ( (bNewPicture || nalu.m_nalUnitType == NAL_UNIT_CODED_SLICE_CRA) && m_cTDecTop.getNoOutputPriorPicsFlag() )
@@ -270,21 +275,37 @@ Void TAppDecTop::decode()
             || nalu.m_nalUnitType == NAL_UNIT_CODED_SLICE_BLA_W_RADL
             || nalu.m_nalUnitType == NAL_UNIT_CODED_SLICE_BLA_W_LP ) )
       {
+        if (m_traceAccess && !m_traceRegion.empty())
+        {
+          fprintf(stderr, "HMACCESS trigger reason=refresh\n");
+        }
         xFlushOutput( pcListPic );
       }
       if (nalu.m_nalUnitType == NAL_UNIT_EOS)
       {
+        if (m_traceAccess && !m_traceRegion.empty())
+        {
+          fprintf(stderr, "HMACCESS trigger reason=eos\n");
+        }
         xWriteOutput( pcListPic, nalu.m_temporalId );
         m_cTDecTop.setFirstSliceInPicture (false);
       }
       // write reconstruction to file -- for additional bumping as defined in C.5.2.3
       if(!bNewPicture && nalu.m_nalUnitType >= NAL_UNIT_CODED_SLICE_TRAIL_N && nalu.m_nalUnitType <= NAL_UNIT_RESERVED_VCL31)
       {
+        if (m_traceAccess && !m_traceRegion.empty())
+        {
+          fprintf(stderr, "HMACCESS trigger reason=vcl\n");
+        }
         xWriteOutput( pcListPic, nalu.m_temporalId );
       }
     }
   }
 
+  if (m_traceAccess && !m_traceRegion.empty())
+  {
+    fprintf(stderr, "HMACCESS trigger reason=end\n");
+  }
   xFlushOutput( pcListPic );
   // delete buffers
   m_cTDecTop.deletePicBuffer();
