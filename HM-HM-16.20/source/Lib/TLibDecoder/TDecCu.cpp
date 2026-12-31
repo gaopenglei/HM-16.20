@@ -466,7 +466,7 @@ Void TDecCu::xTracePartitions(TComDataCU *cu)
             r.poc, cu->getCtuRsAddr(), cu->getZorderIdxInCtu(), cu->getCUPelX(), cu->getCUPelY(),
             UInt(cu->getWidth(0)), UInt(cu->getHeight(0)), UInt(cu->getDepth(0)), Int(cu->getPartitionSize(0)),
             i, x, y, w >> sx, h >> sy, Int(intra), Int(cu->isSkipped(addr)), intra ? -1 : Int(cu->getMergeFlag(addr)), dir);
-    if (r.amvp && !intra && cu->getSlice()->isInterP() && cu->getMergeFlag(addr))
+    if (r.amvp && !intra && cu->getMergeFlag(addr))
     {
       fprintf(stderr, "HMMV merge poc=%d ctu=%u cuZ=%u pu=%u skip=%d idx=%d maxCand=%u\n",
               r.poc, cu->getCtuRsAddr(), cu->getZorderIdxInCtu(), i, Int(cu->isSkipped(addr)),
@@ -553,7 +553,7 @@ Void TDecCu::xReconInter( TComDataCU* pcCU, UInt uiDepth )
   }
 #endif
 
-  const Bool traceResidual = m_traceRegion.residual && pcCU->getSlice()->isInterP() &&
+  const Bool traceResidual = m_traceRegion.residual &&
     m_traceRegion.poc == pcCU->getSlice()->getPOC() &&
     m_traceRegion.intersects(pcCU->getCUPelX(), pcCU->getCUPelY(), pcCU->getWidth(0), pcCU->getHeight(0));
   if (traceResidual)

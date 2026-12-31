@@ -73,10 +73,11 @@ TComWeightPrediction::TComWeightPrediction() : m_tracePOC(-1), m_traceRect(), m_
 {
 }
 
-Bool TComWeightPrediction::traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, UInt h) const
+Bool TComWeightPrediction::traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, UInt h, Bool includeB) const
 {
   if (!predictionTraceEnabled() || cu->getSlice()->getPOC() != m_tracePOC ||
-      !cu->getSlice()->isInterP() || !cu->getSlice()->getPPS()->getUseWP())
+      !((cu->getSlice()->isInterP() && cu->getSlice()->getPPS()->getUseWP()) ||
+        (includeB && m_traceInterpolation && cu->getSlice()->isInterB())))
   {
     return false;
   }
@@ -373,6 +374,22 @@ Void TComWeightPrediction::xWeightedPredictionBi(       TComDataCU *const pcCU,
   assert(pcCU->getSlice()->getPPS()->getWPBiPred());
 
   getWpScaling(pcCU, iRefIdx0, iRefIdx1, pwp0, pwp1);
+  if (m_traceInterpolation && traceLumaPU(pcCU, uiPartIdx, iWidth, iHeight, true))
+  {
+    for (Int l = 0; l < NUM_REF_PIC_LIST_01; l++)
+    {
+      const WPScalingParam *wp = l ? pwp1 : pwp0;
+      if (wp)
+      {
+        for (UInt c = 0; c < rpcYuvDst->getNumberValidComponents(); c++)
+        {
+          fprintf(stderr, "HMFIR scale list=%d comp=%u present=%d denom=%d w=%d offset=%d combined=%d shift=%d\n",
+                  l, c, Int(wp[c].bPresentFlag), Int(wp[c].uiLog2WeightDenom), wp[c].w,
+                  wp[c].iOffset, wp[c].offset, wp[c].shift);
+        }
+      }
+    }
+  }
 
   if( iRefIdx0 >= 0 && iRefIdx1 >= 0 )
   {

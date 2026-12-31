@@ -576,7 +576,7 @@ Void TComPrediction::xPredInterUni ( TComDataCU* pcCU, UInt uiPartAddr, Int iWid
   Int         iRefIdx     = pcCU->getCUMvField( eRefPicList )->getRefIdx( uiPartAddr );           assert (iRefIdx >= 0);
   TComMv      cMv         = pcCU->getCUMvField( eRefPicList )->getMv( uiPartAddr );
   pcCU->clipMv(cMv);
-  if (m_traceInterpolation && traceLumaPU(pcCU, uiPartAddr, iWidth, iHeight))
+  if (m_traceInterpolation && traceLumaPU(pcCU, uiPartAddr, iWidth, iHeight, true))
   {
     const TComMv &raw = pcCU->getCUMvField(eRefPicList)->getMv(uiPartAddr);
     fprintf(stderr, "HMFIR motion list=%d idx=%d refPOC=%d l1=%d rawX=%d rawY=%d mvX=%d mvY=%d internal=%d\n",
@@ -596,6 +596,14 @@ Void TComPrediction::xPredInterBi ( TComDataCU* pcCU, UInt uiPartAddr, Int iWidt
 {
   TComYuv* pcMbYuv;
   Int      iRefIdx[NUM_REF_PIC_LIST_01] = {-1, -1};
+
+  const Bool traceB = m_traceInterpolation && pcCU->getSlice()->isInterB() &&
+                      traceLumaPU(pcCU, uiPartAddr, iWidth, iHeight, true);
+  if (traceB)
+  {
+    fprintf(stderr, "HMFIR block poc=%d ctu=%u cuZ=%u partAddr=%u w=%d h=%d\n",
+            pcCU->getSlice()->getPOC(), pcCU->getCtuRsAddr(), pcCU->getZorderIdxInCtu(), uiPartAddr, iWidth, iHeight);
+  }
 
   for ( UInt refList = 0; refList < NUM_REF_PIC_LIST_01; refList++ )
   {
@@ -626,6 +634,23 @@ Void TComPrediction::xPredInterBi ( TComDataCU* pcCU, UInt uiPartAddr, Int iWidt
         xPredInterUni ( pcCU, uiPartAddr, iWidth, iHeight, eRefPicList, pcMbYuv );
       }
     }
+    if (traceB)
+    {
+      // The unweighted single-list path already has final sample precision.
+      const Bool internal = pcCU->getSlice()->getPPS()->getWPBiPred() || pcCU->getInterDir(uiPartAddr) == 3;
+      const char *stage = internal ? (refList ? "S07" : "S06") : "single";
+      for (UInt c = 0; c < pcMbYuv->getNumberValidComponents(); c++)
+      {
+        const ComponentID id = ComponentID(c);
+        traceSamples(stage, pcMbYuv->getAddr(id, uiPartAddr), pcMbYuv->getStride(id),
+                     iWidth >> pcMbYuv->getComponentScaleX(id), iHeight >> pcMbYuv->getComponentScaleY(id), id);
+      }
+    }
+  }
+  if (traceB)
+  {
+    fprintf(stderr, "HMFIR combine l0=%d l1=%d weighted=%d\n", iRefIdx[0], iRefIdx[1],
+            Int(pcCU->getSlice()->getPPS()->getWPBiPred()));
   }
 
   if ( pcCU->getSlice()->getPPS()->getWPBiPred()    && pcCU->getSlice()->getSliceType() == B_SLICE  )
@@ -639,6 +664,15 @@ Void TComPrediction::xPredInterBi ( TComDataCU* pcCU, UInt uiPartAddr, Int iWidt
   else
   {
     xWeightedAverage( &m_acYuvPred[REF_PIC_LIST_0], &m_acYuvPred[REF_PIC_LIST_1], iRefIdx[REF_PIC_LIST_0], iRefIdx[REF_PIC_LIST_1], uiPartAddr, iWidth, iHeight, pcYuvPred, pcCU->getSlice()->getSPS()->getBitDepths() );
+  }
+  if (traceB)
+  {
+    for (UInt c = 0; c < pcYuvPred->getNumberValidComponents(); c++)
+    {
+      const ComponentID id = ComponentID(c);
+      traceSamples("S08", pcYuvPred->getAddr(id, uiPartAddr), pcYuvPred->getStride(id),
+                   iWidth >> pcYuvPred->getComponentScaleX(id), iHeight >> pcYuvPred->getComponentScaleY(id), id);
+    }
   }
 }
 
@@ -676,7 +710,7 @@ Void TComPrediction::xPredInterBlk(const ComponentID compID, TComDataCU *cu, TCo
   UInt    cxWidth  = width  >> refPic->getComponentScaleX(compID);
   UInt    cxHeight = height >> refPic->getComponentScaleY(compID);
 
-  const Bool trace = (compID == COMPONENT_Y || m_traceInterpolation) && traceLumaPU(cu, partAddr, width, height);
+  const Bool trace = (compID == COMPONENT_Y || m_traceInterpolation) && traceLumaPU(cu, partAddr, width, height, true);
   if (trace && m_traceInterpolation)
   {
     fprintf(stderr, "HMFIR plane comp=%d width=%d height=%d stride=%d fx=%d fy=%d depth=%d\n",

@@ -1423,7 +1423,7 @@ Void TDecSbac::parseCoeffNxN(  TComTU &rTu, ComponentID compID )
   if (m_traceRegion.enabled() && m_traceRegion.comp == COMPONENT_Y &&
       pcCU->getSlice()->getPOC() == m_traceRegion.poc && uiWidth == uiHeight &&
       ((compID == COMPONENT_Y && (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra()))) ||
-       (m_traceRegion.residual && pcCU->getSlice()->isInterP() && pcCU->isInter(uiAbsPartIdx))))
+       (m_traceRegion.residual && pcCU->isInter(uiAbsPartIdx))))
   {
     const UInt raster = g_auiZscanToRaster[rTu.GetAbsPartIdxCU()];
     const UInt sx = getComponentScaleX(compID, sps.getChromaFormatIdc());

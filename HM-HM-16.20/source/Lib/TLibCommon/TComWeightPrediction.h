@@ -52,7 +52,7 @@ struct WPScalingParam;
 /// weighting prediction class
 class TComWeightPrediction
 {
-  // Decoder-only observation of weighted P slices. Encoder instances stay disabled.
+  // Decoder-only observation of inter prediction. Encoder instances stay disabled.
   Int m_tracePOC;
   TComRectangle m_traceRect;
 
@@ -68,7 +68,7 @@ public:
     m_traceInterpolation = interpolation;
   }
   Bool predictionTraceEnabled() const { return m_tracePOC >= 0; }
-  Bool traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, UInt h) const;
+  Bool traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, UInt h, Bool includeB = false) const;
   static Void traceSamples(const char *stage, const Pel *src, Int stride, UInt w, UInt h, ComponentID comp = MAX_NUM_COMPONENT);
 
 

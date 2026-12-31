@@ -383,7 +383,7 @@ Void TDecEntropy::decodeMVPIdxPU( TComDataCU* pcSubCU, UInt uiPartAddr, UInt uiD
     pcSubCU->getPartIndexAndSize(uiPartIdx, addr, w, h);
     trace = m_pcPrediction->traceLumaPU(pcSubCU, addr, w, h);
     // Keep the decoded symbols separate from the candidate list and selected predictor.
-    if (m_traceRegion.amvp && pcSubCU->getSlice()->isInterP() && pcSubCU->getSlice()->getPOC() == m_traceRegion.poc)
+    if (m_traceRegion.amvp && pcSubCU->getSlice()->getPOC() == m_traceRegion.poc)
     {
       const UInt raster = g_auiZscanToRaster[addr];
       const UInt x = pcSubCU->getCUPelX() + g_auiRasterToPelX[raster];
@@ -392,6 +392,12 @@ Void TDecEntropy::decodeMVPIdxPU( TComDataCU* pcSubCU, UInt uiPartAddr, UInt uiD
       {
         trace = true;
         const TComMv &diff = pcSubCUMvField->getMvd(uiPartAddr);
+        const TComSlice *slice = pcSubCU->getSlice();
+        if (slice->isInterB())
+        {
+          fprintf(stderr, "HMMV context mvdL1Zero=%d colFromL0=%d colIdx=%u lowDelay=%d\n",
+                  Int(slice->getMvdL1ZeroFlag()), Int(slice->getColFromL0Flag()), slice->getColRefIdx(), Int(slice->getCheckLDC()));
+        }
         fprintf(stderr, "HMMV syntax poc=%d ctu=%u cuZ=%u pu=%u x=%u y=%u w=%d h=%d list=%d active=%d"
                         " mvdX=%d mvdY=%d mvpIdx=%d\n",
                 m_traceRegion.poc, pcSubCU->getCtuRsAddr(), pcSubCU->getZorderIdxInCtu(), uiPartIdx, x, y, w, h,
@@ -575,7 +581,7 @@ Void TDecEntropy::xDecodeTransform        ( Bool& bCodeDQP, Bool& isChromaQpAdjC
       }
     }
 
-    if (m_traceRegion.residual && pcCU->getSlice()->isInterP() && pcCU->isInter(uiAbsPartIdx) &&
+    if (m_traceRegion.residual && pcCU->isInter(uiAbsPartIdx) &&
         pcCU->getSlice()->getPOC() == m_traceRegion.poc)
     {
       const UInt cuZ = rTu.GetAbsPartIdxCU();
@@ -709,7 +715,7 @@ Void TDecEntropy::decodeCoeff( TComDataCU* pcCU, UInt uiAbsPartIdx, UInt uiDepth
     {
       m_pcEntropyDecoderIf->parseQtRootCbf( uiAbsPartIdx, uiQtRootCbf );
     }
-    if (m_traceRegion.residual && pcCU->getSlice()->isInterP() && pcCU->getSlice()->getPOC() == m_traceRegion.poc)
+    if (m_traceRegion.residual && pcCU->getSlice()->getPOC() == m_traceRegion.poc)
     {
       const UInt raster = g_auiZscanToRaster[uiAbsPartIdx];
       if (m_traceRegion.intersects(pcCU->getCUPelX() + g_auiRasterToPelX[raster],

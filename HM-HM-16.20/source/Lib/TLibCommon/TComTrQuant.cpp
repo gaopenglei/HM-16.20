@@ -1663,7 +1663,7 @@ Void TComTrQuant::invTransformNxN(      TComTU        &rTu,
     if (m_tracePOC >= 0 && pcCU->getSlice()->getPOC() == m_tracePOC &&
         uiWidth == uiHeight &&
         ((compID == COMPONENT_Y && (uiWidth == 8 || (uiWidth == 4 && pcCU->getSlice()->isIntra()))) ||
-         (m_traceInterResidual && pcCU->getSlice()->isInterP() && pcCU->isInter(uiAbsPartIdx))))
+         (m_traceInterResidual && pcCU->isInter(uiAbsPartIdx))))
     {
       const ChromaFormat format = pcCU->getPic()->getChromaFormat();
       const UInt sx = getComponentScaleX(compID, format);

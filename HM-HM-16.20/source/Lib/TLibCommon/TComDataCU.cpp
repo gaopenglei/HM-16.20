@@ -2604,10 +2604,27 @@ Void TComDataCU::getPartPosition( UInt partIdx, Int& xP, Int& yP, Int& nPSW, Int
   }
 }
 
-// The prediction trace is enabled only for P-slice luma, so only L0 can supply a spatial MV.
-static Void traceMvpNeighbour(const char *mode, MVP_DIR dir, const TComDataCU *cu, UInt idx)
+// A B neighbour can supply either list. Log only the probes actually made by the search.
+static Void traceMvpProbe(const TComDataCU *cu, UInt idx, RefPicList list, Int ref)
+{
+  fprintf(stderr, "HMPRED probe list=%d refIdx=%d", Int(list), ref);
+  if (ref >= 0)
+  {
+    const TComMv &mv = cu->getCUMvField(list)->getMv(idx);
+    fprintf(stderr, " refPOC=%d x=%d y=%d", cu->getSlice()->getRefPOC(list, ref), mv.getHor(), mv.getVer());
+  }
+  fprintf(stderr, "\n");
+}
+
+static Void traceMvpNeighbour(const char *mode, MVP_DIR dir, const TComDataCU *cu, UInt idx, Bool isB)
 {
   const Bool inter = cu && cu->isInter(idx);
+  if (isB)
+  {
+    fprintf(stderr, "HMPRED neighbour mode=%s dir=%d available=%d inter=%d\n",
+            mode, Int(dir), Int(cu != NULL), Int(inter));
+    return;
+  }
   const Int ref = inter ? cu->getCUMvField(REF_PIC_LIST_0)->getRefIdx(idx) : -1;
   fprintf(stderr, "HMPRED neighbour mode=%s dir=%d available=%d inter=%d refIdx=%d",
           mode, Int(dir), Int(cu != NULL), Int(inter), ref);
@@ -2916,7 +2933,7 @@ Bool TComDataCU::xAddMVPCandUnscaled( AMVPInfo &info, const RefPicList eRefPicLi
 
   if (trace)
   {
-    traceMvpNeighbour("same", eDir, neibCU, neibCU ? neibPUPartIdx : 0);
+    traceMvpNeighbour("same", eDir, neibCU, neibCU ? neibPUPartIdx : 0, m_pcSlice->isInterB());
   }
   if ( neibCU == NULL )
   {
@@ -2930,6 +2947,10 @@ Bool TComDataCU::xAddMVPCandUnscaled( AMVPInfo &info, const RefPicList eRefPicLi
   {
     const RefPicList eRefPicListIndex = (predictorSource==0) ? eRefPicList : eRefPicList2nd;
     const Int        neibRefIdx       = neibCU->getCUMvField(eRefPicListIndex)->getRefIdx(neibPUPartIdx);
+    if (trace && m_pcSlice->isInterB())
+    {
+      traceMvpProbe(neibCU, neibPUPartIdx, eRefPicListIndex, neibRefIdx);
+    }
 
     if ( neibRefIdx >= 0 && currRefPOC == neibCU->getSlice()->getRefPOC( eRefPicListIndex, neibRefIdx ))
     {
@@ -2988,7 +3009,7 @@ Bool TComDataCU::xAddMVPCandWithScaling( AMVPInfo &info, const RefPicList eRefPi
 
   if (trace)
   {
-    traceMvpNeighbour("scale", eDir, neibCU, neibCU ? neibPUPartIdx : 0);
+    traceMvpNeighbour("scale", eDir, neibCU, neibCU ? neibPUPartIdx : 0, m_pcSlice->isInterB());
   }
   if ( neibCU == NULL )
   {
@@ -3006,6 +3027,10 @@ Bool TComDataCU::xAddMVPCandWithScaling( AMVPInfo &info, const RefPicList eRefPi
   {
     const RefPicList eRefPicListIndex = (predictorSource==0) ? eRefPicList : eRefPicList2nd;
     const Int        neibRefIdx       = neibCU->getCUMvField(eRefPicListIndex)->getRefIdx(neibPUPartIdx);
+    if (trace && m_pcSlice->isInterB())
+    {
+      traceMvpProbe(neibCU, neibPUPartIdx, eRefPicListIndex, neibRefIdx);
+    }
     if( neibRefIdx >= 0)
     {
       const Bool bIsNeibRefLongTerm = neibCU->getSlice()->getRefPic( eRefPicListIndex, neibRefIdx )->getIsLongTerm();
@@ -3146,6 +3171,11 @@ Bool TComDataCU::xGetColMVP( const RefPicList eRefPicList, const Int ctuRsAddr, 
     else
     {
       rcMv = cColMv.scaleMv( scale );
+    }
+    if (trace && m_pcSlice->isInterB())
+    {
+      fprintf(stderr, "HMPRED col list=%d refIdx=%d refPOC=%d x=%d y=%d factor=%d scaledX=%d scaledY=%d\n",
+              Int(eColRefPicList), iColRefIdx, colRefPOC, cColMv.getHor(), cColMv.getVer(), scale, rcMv.getHor(), rcMv.getVer());
     }
   }
 
