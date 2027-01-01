@@ -114,7 +114,17 @@ Void TDecCavlc::xTraceFlag(const char *name, UInt value, Int ref) const
   }
 }
 
-TDecCavlc::TDecCavlc() : m_traceFields(false), m_traceAMVP(false)
+// Positions are payload bits. For a one-bit flag the caller supplies the end minus one.
+Void TDecCavlc::xTraceWeight(const char *name, UInt start, Int value, Int list, Int ref, Int comp) const
+{
+  if (m_traceWeights)
+  {
+    fprintf(stderr, "HMWP field name=%s start=%u end=%u value=%d list=%d ref=%d comp=%d\n",
+            name, start, xPayloadBit(), value, list, ref, comp);
+  }
+}
+
+TDecCavlc::TDecCavlc() : m_traceFields(false), m_traceAMVP(false), m_traceWeights(false)
 {
 }
 
@@ -327,8 +337,10 @@ Void TDecCavlc::parsePPS(TComPPS* pcPPS)
 
   READ_FLAG( uiCode, "weighted_pred_flag" );          // Use of Weighting Prediction (P_SLICE)
   xTraceFlag("weighted_pred_flag", uiCode);
+  if (m_traceWeights) { xTraceWeight("weighted_pred_flag", xPayloadBit()-1, uiCode); }
   pcPPS->setUseWP( uiCode==1 );
   READ_FLAG( uiCode, "weighted_bipred_flag" );         // Use of Bi-Directional Weighting Prediction (B_SLICE)
+  if (m_traceWeights) { xTraceWeight("weighted_bipred_flag", xPayloadBit()-1, uiCode); }
   pcPPS->setWPBiPred( uiCode==1 );
 
   READ_FLAG( uiCode, "transquant_bypass_enabled_flag");
@@ -1058,6 +1070,7 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
   TComPPS* pps = NULL;
   TComSPS* sps = NULL;
 
+  Bool tracedWeightTable = false;
   UInt firstSliceSegmentInPic;
   READ_FLAG( firstSliceSegmentInPic, "first_slice_segment_in_pic_flag" );
   if( pcSlice->getRapPicFlag())
@@ -1487,6 +1500,24 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
     {
       xParsePredWeightTable(pcSlice, sps);
       pcSlice->initWpScaling(sps);
+      if (m_traceWeights)
+      {
+        tracedWeightTable = true;
+        for (Int l=0; l<(pcSlice->isInterB() ? 2 : 1); ++l)
+        {
+          const RefPicList list = RefPicList(l);
+          for (Int ref=0; ref<pcSlice->getNumRefIdx(list); ++ref)
+          {
+            WPScalingParam *wp;
+            pcSlice->getWpScaling(list, ref, wp);
+            for (UInt c=0; c<numValidComp; ++c)
+            {
+              fprintf(stderr, "HMWP entry list=%d ref=%d comp=%u present=%d denom=%u weight=%d offset=%d\n",
+                      l, ref, c, Int(wp[c].bPresentFlag), wp[c].uiLog2WeightDenom, wp[c].iWeight, wp[c].iOffset);
+            }
+          }
+        }
+      }
     }
     if (!pcSlice->isIntra())
     {
@@ -1611,12 +1642,19 @@ Void TDecCavlc::parseSliceHeader (TComSlice* pcSlice, ParameterSetManager *param
       READ_CODE(8,ignored,"slice_segment_header_extension_data_byte");
     }
   }
+  const UInt traceAlignment = m_traceWeights ? xPayloadBit() : 0;
 #if RExt__DECODER_DEBUG_BIT_STATISTICS
   TComCodingStatistics::IncrementStatisticEP(STATS__BYTE_ALIGNMENT_BITS,m_pcBitstream->readByteAlignment(),0);
 #else
   m_pcBitstream->readByteAlignment();
 #endif
 
+  if (m_traceWeights)
+  {
+    fprintf(stderr, "HMWP header pps=%d sps=%d type=%d wp=%d wbp=%d table=%d align=%u end=%u\n",
+            pps->getPPSId(), pps->getSPSId(), Int(pcSlice->getSliceType()), Int(pps->getUseWP()),
+            Int(pps->getWPBiPred()), Int(tracedWeightTable), traceAlignment, xPayloadBit());
+  }
   pcSlice->clearSubstreamSizes();
 
   if( pps->getTilesEnabledFlag() || pps->getEntropyCodingSyncEnabledFlag() )
@@ -1950,10 +1988,13 @@ Void TDecCavlc::xParsePredWeightTable( TComSlice* pcSlice, const TComSPS *sps )
   const UInt traceDenomStart = xPayloadBit();
   READ_UVLC( uiLog2WeightDenomLuma, "luma_log2_weight_denom" );
   xTraceField("luma_log2_weight_denom", traceDenomStart, uiLog2WeightDenomLuma);
+  xTraceWeight("luma_log2_weight_denom", traceDenomStart, uiLog2WeightDenomLuma);
   assert( uiLog2WeightDenomLuma <= 7 );
   if( bChroma )
   {
+    const UInt traceDeltaStart = m_traceWeights ? xPayloadBit() : 0;
     READ_SVLC( iDeltaDenom, "delta_chroma_log2_weight_denom" );
+    xTraceWeight("delta_chroma_log2_weight_denom", traceDeltaStart, iDeltaDenom);
     assert((iDeltaDenom + (Int)uiLog2WeightDenomLuma)>=0);
     assert((iDeltaDenom + (Int)uiLog2WeightDenomLuma)<=7);
     uiLog2WeightDenomChroma = (UInt)(iDeltaDenom + uiLog2WeightDenomLuma);
@@ -1974,6 +2015,7 @@ Void TDecCavlc::xParsePredWeightTable( TComSlice* pcSlice, const TComSPS *sps )
 
       UInt  uiCode;
       READ_FLAG( uiCode, iNumRef==0?"luma_weight_l0_flag[i]":"luma_weight_l1_flag[i]" );
+      if (m_traceWeights) { xTraceWeight("luma_weight_flag", xPayloadBit()-1, uiCode, iNumRef, iRefIdx, COMPONENT_Y); }
       wp[COMPONENT_Y].bPresentFlag = ( uiCode == 1 );
       uiTotalSignalledWeightFlags += wp[COMPONENT_Y].bPresentFlag;
     }
@@ -1984,6 +2026,7 @@ Void TDecCavlc::xParsePredWeightTable( TComSlice* pcSlice, const TComSPS *sps )
       {
         pcSlice->getWpScaling(eRefPicList, iRefIdx, wp);
         READ_FLAG( uiCode, iNumRef==0?"chroma_weight_l0_flag[i]":"chroma_weight_l1_flag[i]" );
+        if (m_traceWeights) { xTraceWeight("chroma_weight_flag", xPayloadBit()-1, uiCode, iNumRef, iRefIdx); }
         for(Int j=1; j<numValidComp; j++)
         {
           wp[j].bPresentFlag = ( uiCode == 1 );
@@ -2000,12 +2043,14 @@ Void TDecCavlc::xParsePredWeightTable( TComSlice* pcSlice, const TComSPS *sps )
         const UInt traceWeightStart = xPayloadBit();
         READ_SVLC( iDeltaWeight, iNumRef==0?"delta_luma_weight_l0[i]":"delta_luma_weight_l1[i]" );
         xTraceField("delta_luma_weight", traceWeightStart, iDeltaWeight, iNumRef, iRefIdx);
+        xTraceWeight("delta_luma_weight", traceWeightStart, iDeltaWeight, iNumRef, iRefIdx, COMPONENT_Y);
         assert( iDeltaWeight >= -128 );
         assert( iDeltaWeight <=  127 );
         wp[COMPONENT_Y].iWeight = (iDeltaWeight + (1<<wp[COMPONENT_Y].uiLog2WeightDenom));
         const UInt traceOffsetStart = xPayloadBit();
         READ_SVLC( wp[COMPONENT_Y].iOffset, iNumRef==0?"luma_offset_l0[i]":"luma_offset_l1[i]" );
         xTraceField("luma_offset", traceOffsetStart, wp[COMPONENT_Y].iOffset, iNumRef, iRefIdx);
+        xTraceWeight("luma_offset", traceOffsetStart, wp[COMPONENT_Y].iOffset, iNumRef, iRefIdx, COMPONENT_Y);
         Int range=sps->getSpsRangeExtension().getHighPrecisionOffsetsEnabledFlag() ? (1<<sps->getBitDepth(CHANNEL_TYPE_LUMA))/2 : 128;
         assert( wp[0].iOffset >= -range );
         assert( wp[0].iOffset <   range );
@@ -2023,13 +2068,17 @@ Void TDecCavlc::xParsePredWeightTable( TComSlice* pcSlice, const TComSPS *sps )
           for ( Int j=1 ; j<numValidComp ; j++ )
           {
             Int iDeltaWeight;
+            const UInt traceWeightStart = m_traceWeights ? xPayloadBit() : 0;
             READ_SVLC( iDeltaWeight, iNumRef==0?"delta_chroma_weight_l0[i]":"delta_chroma_weight_l1[i]" );
+            xTraceWeight("delta_chroma_weight", traceWeightStart, iDeltaWeight, iNumRef, iRefIdx, j);
             assert( iDeltaWeight >= -128 );
             assert( iDeltaWeight <=  127 );
             wp[j].iWeight = (iDeltaWeight + (1<<wp[j].uiLog2WeightDenom));
 
             Int iDeltaChroma;
+            const UInt traceOffsetStart = m_traceWeights ? xPayloadBit() : 0;
             READ_SVLC( iDeltaChroma, iNumRef==0?"delta_chroma_offset_l0[i]":"delta_chroma_offset_l1[i]" );
+            xTraceWeight("delta_chroma_offset", traceOffsetStart, iDeltaChroma, iNumRef, iRefIdx, j);
             assert( iDeltaChroma >= -4*range);
             assert( iDeltaChroma <   4*range);
             Int pred = ( range - ( ( range*wp[j].iWeight)>>(wp[j].uiLog2WeightDenom) ) );

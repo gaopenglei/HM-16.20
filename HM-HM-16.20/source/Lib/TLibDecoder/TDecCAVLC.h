@@ -56,7 +56,12 @@
 class TDecCavlc : public SyntaxElementParser, public TDecEntropyIf
 {
 public:
-  Void setTraceFields(Bool enabled, Bool amvp = false) { m_traceFields = enabled; m_traceAMVP = enabled && amvp; }
+  Void setTraceFields(Bool enabled, Bool amvp = false, Bool weights = false)
+  {
+    m_traceFields = enabled;
+    m_traceAMVP = enabled && amvp;
+    m_traceWeights = enabled && weights;
+  }
   TDecCavlc();
   virtual ~TDecCavlc();
 
@@ -64,6 +69,8 @@ protected:
 
   Bool m_traceFields;
   Bool m_traceAMVP;
+  Bool m_traceWeights;
+  Void xTraceWeight(const char *name, UInt start, Int value, Int list = -1, Int ref = -1, Int comp = -1) const;
   Void xTraceFlag(const char *name, UInt value, Int ref = -1) const;
   UInt xPayloadBit() const;
   Void xTraceField(const char *name, UInt start, Int value, Int list = -1, Int ref = -1) const;

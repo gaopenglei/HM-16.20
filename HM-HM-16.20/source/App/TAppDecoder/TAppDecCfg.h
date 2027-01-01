@@ -59,6 +59,7 @@ protected:
   std::string   m_bitstreamFileName;                    ///< input bitstream file name
   std::string   m_reconFileName;                        ///< output reconstruction file name
   std::string   m_traceRegion;
+  Bool          m_traceWeights;
   Bool          m_traceAMVP;
   Bool          m_traceInterpolation;
   Bool          m_traceResidual;
@@ -88,6 +89,7 @@ public:
   TAppDecCfg()
   : m_bitstreamFileName()
   , m_reconFileName()
+  , m_traceWeights(false)
   , m_traceAMVP(false)
   , m_traceInterpolation(false)
   , m_traceResidual(false)

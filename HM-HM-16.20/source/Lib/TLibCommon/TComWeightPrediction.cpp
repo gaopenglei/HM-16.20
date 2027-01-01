@@ -69,7 +69,7 @@ static inline Pel noWeightOffsetUnidir( Pel P0, Int round, Int shift, Int clipBD
 // Class definition
 // ====================================================================================================================
 
-TComWeightPrediction::TComWeightPrediction() : m_tracePOC(-1), m_traceRect(), m_traceInterpolation(false)
+TComWeightPrediction::TComWeightPrediction() : m_tracePOC(-1), m_traceRect(), m_traceWeights(false), m_traceInterpolation(false)
 {
 }
 
@@ -81,11 +81,29 @@ Bool TComWeightPrediction::traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, 
   {
     return false;
   }
+  return traceIntersects(cu, addr, w, h);
+}
+
+Bool TComWeightPrediction::traceIntersects(const TComDataCU *cu, UInt addr, UInt w, UInt h) const
+{
   const UInt raster = g_auiZscanToRaster[addr];
   const UInt x = cu->getCUPelX() + g_auiRasterToPelX[raster];
   const UInt y = cu->getCUPelY() + g_auiRasterToPelY[raster];
   return x < m_traceRect.x0 + m_traceRect.width && y < m_traceRect.y0 + m_traceRect.height &&
          m_traceRect.x0 < x + w && m_traceRect.y0 < y + h;
+}
+
+// Capture the selected entry before another PU can change its derived fields.
+Void TComWeightPrediction::traceWeightUse(const TComDataCU *cu, UInt addr, RefPicList list, Int ref, const WPScalingParam *wp) const
+{
+  const TComSlice *slice = cu->getSlice();
+  for (Int c=0; c<cu->getPic()->getNumberValidComponents(); ++c)
+  {
+    fprintf(stderr, "HMWP use poc=%d ctu=%u cuZ=%u addr=%u list=%d ref=%d refPOC=%d comp=%d present=%d denom=%u weight=%d offset=%d w=%d combined=%d shift=%d round=%d\n",
+            slice->getPOC(), cu->getCtuRsAddr(), cu->getZorderIdxInCtu(), addr, Int(list), ref,
+            slice->getRefPOC(list, ref), c, Int(wp[c].bPresentFlag), wp[c].uiLog2WeightDenom,
+            wp[c].iWeight, wp[c].iOffset, wp[c].w, wp[c].offset, wp[c].shift, wp[c].round);
+  }
 }
 
 Void TComWeightPrediction::traceSamples(const char *stage, const Pel *src, Int stride, UInt w, UInt h, ComponentID comp)
@@ -374,6 +392,11 @@ Void TComWeightPrediction::xWeightedPredictionBi(       TComDataCU *const pcCU,
   assert(pcCU->getSlice()->getPPS()->getWPBiPred());
 
   getWpScaling(pcCU, iRefIdx0, iRefIdx1, pwp0, pwp1);
+  if (m_traceWeights && pcCU->getSlice()->getPOC() == m_tracePOC && traceIntersects(pcCU, uiPartIdx, iWidth, iHeight))
+  {
+    if (pwp0) { traceWeightUse(pcCU, uiPartIdx, REF_PIC_LIST_0, iRefIdx0, pwp0); }
+    if (pwp1) { traceWeightUse(pcCU, uiPartIdx, REF_PIC_LIST_1, iRefIdx1, pwp1); }
+  }
   if (m_traceInterpolation && traceLumaPU(pcCU, uiPartIdx, iWidth, iHeight, true))
   {
     for (Int l = 0; l < NUM_REF_PIC_LIST_01; l++)
@@ -438,6 +461,10 @@ Void TComWeightPrediction::xWeightedPredictionUni(       TComDataCU *const pcCU,
     getWpScaling(pcCU, -1, iRefIdx, pwpTmp, pwp);
   }
   const Bool trace = traceLumaPU(pcCU, uiPartAddr, iWidth, iHeight);
+  if (m_traceWeights && trace)
+  {
+    traceWeightUse(pcCU, uiPartAddr, eRefPicList, iRefIdx, pwp);
+  }
   if (trace)
   {
     const Int depth = pcCU->getSlice()->getSPS()->getBitDepth(CHANNEL_TYPE_LUMA);

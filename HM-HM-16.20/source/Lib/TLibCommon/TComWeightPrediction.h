@@ -55,17 +55,21 @@ class TComWeightPrediction
   // Decoder-only observation of inter prediction. Encoder instances stay disabled.
   Int m_tracePOC;
   TComRectangle m_traceRect;
+  Bool m_traceWeights;
+  Bool traceIntersects(const TComDataCU *cu, UInt addr, UInt w, UInt h) const;
+  Void traceWeightUse(const TComDataCU *cu, UInt addr, RefPicList list, Int ref, const WPScalingParam *wp) const;
 
 protected:
   Bool m_traceInterpolation;
 
 public:
   TComWeightPrediction();
-  Void setPredictionTrace(Int poc, const TComRectangle &rect, Bool interpolation = false)
+  Void setPredictionTrace(Int poc, const TComRectangle &rect, Bool interpolation = false, Bool weights = false)
   {
     m_tracePOC = poc;
     m_traceRect = rect;
     m_traceInterpolation = interpolation;
+    m_traceWeights = weights && poc >= 0;
   }
   Bool predictionTraceEnabled() const { return m_tracePOC >= 0; }
   Bool traceLumaPU(const TComDataCU *cu, UInt addr, UInt w, UInt h, Bool includeB = false) const;
